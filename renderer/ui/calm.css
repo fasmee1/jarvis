@@ -505,7 +505,7 @@ html[data-style="calm"] .core-wrap.holo-on .core-mark[data-sweep]::before {
 }
 
 /* boot intro star field (WebGL / 2D canvas) and the galactic haze */
-.ci-stars { position: absolute; inset: 0; width: 1920px; height: 1080px; pointer-events: none; }
+.ci-stars, .ci-fx { position: absolute; inset: 0; width: 1920px; height: 1080px; pointer-events: none; }
 .ci-haze {
   position: absolute; width: 1500px; height: 900px; opacity: 0; will-change: transform, opacity;
   background: radial-gradient(ellipse 50% 50% at 50% 50%, rgba(120, 200, 255, 0.34) 0, rgba(32, 140, 255, 0.16) 24%, rgba(8, 60, 160, 0.07) 50%, transparent 72%);

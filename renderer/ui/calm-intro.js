@@ -1,5 +1,4 @@
-// Calm style boot intro (7.5 s): one galaxy of stars turns into JARVIS (arms → energy ribbons,
-// disc → orbits, bright stars → satellites, the rest → the letters of the name). It animates the REAL parts (holo core, orbits, grid, wordmark, chrome)
+// Calm style boot intro (INTRO.total): star chart, then the four energy ribbons fly in from the four corners and merge into JARVIS. It animates the REAL parts (holo core, orbits, grid, wordmark, chrome)
 // from ui/calm-intro-timeline.js, so the last frame is the live home screen. Click / key /
 // voice skips smoothly (≤ 250 ms). The startup check line shows only real results
 // (ui/startup-checks.js, reported by app.js).
@@ -9,6 +8,7 @@ import { ORBITS, SATS } from './orbits.js';
 import { buildStars, buildDeep, starPos } from './calm-intro-stars.js';
 import { INTRO, FINAL, introFrame, galaxyAngle, decodeText, easeOut } from './calm-intro-timeline.js';
 import { startupChecks } from './startup-checks.js';
+import { makeFx } from './calm-intro-fx.js';
 
 const NAME = 'J.A.R.V.I.S';
 const SKIP_MS = 250;
@@ -103,6 +103,9 @@ async function makeStars(layer, home) {
   return makeStars2D(layer, data);
 }
 
+/** The star spiral is gone from the intro: hide it and keep the far background stars. */
+const galaxyOff = (f) => ({ ...f, gform: 0 });
+
 function h(tag, cls, parent) {
   const e = document.createElement(tag);
   if (cls) e.className = cls;
@@ -185,6 +188,7 @@ export function playCalmIntro({ home, sfx, overlay, ready, greetIn, chimeOnly })
   const haze = h('div', 'ci-haze', layer);
   const flash = h('div', 'ci-flash', layer);
   for (const e of [haze, flash]) { e.style.left = `${CORE.x}px`; e.style.top = `${CORE.y}px`; }
+  const fx = makeFx(layer, CORE, (home.t ? home.t.scale : 1) * (window.devicePixelRatio || 1));
   let stars = null;
   let starsGone = false;
   makeStars(layer, home).then((s2) => {
@@ -213,12 +217,13 @@ export function playCalmIntro({ home, sfx, overlay, ready, greetIn, chimeOnly })
 
   let t0 = performance.now();
   let raf = 0, done = false, skipping = null, last = null, rippled = false, lastDecode = 0, angle = 0;
+  const A = (authT) => authT / INTRO.k; // the cues below are written on the authoring scale
   const cues = [
-    [0.15, () => sfx.introHum(5)], // the room tone climbs under the galaxy
-    [2.4, () => sfx.introPulse(0.7)], // the pull begins
-    [INTRO.igniteAt, () => { sfx.introImpact(); home.core.wake(); }], // the core lights up: impact + first ripple
-    [4.7, () => sfx.introTick(0)], [4.85, () => sfx.introTick(1)], [5.0, () => sfx.introTick(2)], // the orbits lock in
-    [5.6, () => sfx.introTick(3)], [5.7, () => sfx.introTick(4)], [5.8, () => sfx.introTick(5)], // the satellites arrive
+    [0.05, () => sfx.introHum(A(4.6))], // the room tone climbs under the galaxy
+    [A(2.4), () => sfx.introPulse(0.7)], // the pull begins
+    [INTRO.igniteAt, () => { sfx.introImpact(); home.core.wake(); }], // the core lights up: impact + shockwave
+    [A(4.7), () => sfx.introTick(0)], [A(4.85), () => sfx.introTick(1)], [A(5.0), () => sfx.introTick(2)], // the orbits lock in
+    [A(5.6), () => sfx.introTick(3)], [A(5.7), () => sfx.introTick(4)], [A(5.8), () => sfx.introTick(5)], // the satellites arrive
     [INTRO.rippleAt, () => {
       rippled = true;
       home.core.wake(); // the handoff ripple
@@ -237,10 +242,11 @@ export function playCalmIntro({ home, sfx, overlay, ready, greetIn, chimeOnly })
         satPos[i * 2] = p ? p.x - CORE.x : 0;
         satPos[i * 2 + 1] = p ? p.y - CORE.y : 0;
       });
-      stars.frame(f, angle, sec, satPos);
+      stars.frame(galaxyOff(f), angle, sec, satPos); // only the deep background stars are shown
     }
+    fx.frame(f, sec);
     haze.style.opacity = (f.haze * (0.85 + 0.15 * Math.sin(sec * 1.3))).toFixed(3);
-    haze.style.transform = `translate(-50%, -50%) scale(${((0.55 + 0.6 * f.gform) * f.zoom).toFixed(3)})`;
+    haze.style.transform = `translate(-50%, -50%) scale(${((0.55 + 0.6 * f.haze) * f.zoom).toFixed(3)})`;
     flash.style.opacity = Math.min(1, f.flash).toFixed(3);
     flash.style.transform = `translate(-50%, -50%) scale(${(0.4 + f.flash * 1.1).toFixed(3)})`;
     for (const g of grids) g.style.opacity = f.grid.toFixed(3);
@@ -312,6 +318,7 @@ export function playCalmIntro({ home, sfx, overlay, ready, greetIn, chimeOnly })
     home.orbit.setIntro(null);
     for (const g of grids) g.style.opacity = '';
     starsGone = true;
+    fx.dispose();
     if (stars) stars.dispose();
     mark.textContent = NAME;
     delete mark.dataset.sweep;

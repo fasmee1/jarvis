@@ -19,6 +19,7 @@ const PX_PER_UNIT = 280; // stage px per world unit at z = 0 (ribbon radius ≈ 
 const FOV = 28;
 const CAM_Z = (DESIGN / 2 / PX_PER_UNIT) / Math.tan((FOV / 2) * Math.PI / 180);
 const BANDS = 16; // audio bands passed to the shaders
+const CORE_SCALE = 1.2; // size of the ribbons, orbit lines and particles (1 = original)
 const PULSES = 4; // pulse slots per ribbon
 
 const C = {
@@ -391,6 +392,7 @@ class HoloCore {
     this.camera = new PerspectiveCamera(FOV, 1, 0.1, 50);
     this.camera.position.set(0, 0, CAM_Z);
     this.cluster = new Group(); // the tilted 3D structure
+    this.cluster.scale.setScalar(CORE_SCALE); // bigger hologram; text, streaks and flares keep their size
     this.flat = new Group(); // camera-facing parts (streak, waveform, ripple, flares)
     this.scene.add(this.cluster, this.flat);
     this._build();

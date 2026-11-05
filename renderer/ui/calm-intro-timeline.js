@@ -5,10 +5,15 @@
 // stars → satellites, the rest → the letters of the name. Every value is continuous in t and
 // lands exactly on FINAL at INTRO.total, so the last intro frame is the live home screen.
 
+// The sequence is authored on a 7.5 s scale (AUTH) and played INTRO.k times faster: ~3.6 s, quick
+// enough not to bore. Every time inside introFrame() is authoring time.
+const AUTH = 7.5;
+const TOTAL = 4.2; // scenes one after another: four light ribbons from the corners · merge + ignition · hologram scan · name
 export const INTRO = {
-  total: 7.5,
-  igniteAt: 4.3, // the core lights up: impact + first ripple
-  rippleAt: 6.5, // the handoff ripple, voice greeting
+  total: TOTAL,
+  k: AUTH / TOTAL, // playback speed-up
+  igniteAt: 4.3 / (AUTH / TOTAL), // the core lights up: impact + shockwave (real seconds)
+  rippleAt: 6.5 / (AUTH / TOTAL), // the handoff ripple, voice greeting
   chrome: 3,
   orbits: 3,
   sats: 8,
@@ -21,10 +26,13 @@ export const FINAL = Object.freeze({
   fCore: 0, fOrbit: 0, fLet: 0, fSat: 0, dust: 0, zoom: 1,
   grid: 1, gather: 1, draw: 1, spin: 0, glow: 1, flash: 0,
   orbits: Object.freeze([1, 1, 1]),
+  fly: Object.freeze([1, 1, 1, 1]), // each light ribbon's flight from its corner: 0 = at the corner, 1 = merged into the core
   sats: Object.freeze([1, 1, 1, 1, 1, 1, 1, 1]),
   markA: 1, decode: 1, sweep: 1, warm: 0,
   chrome: Object.freeze([1, 1, 1]),
   checks: 0,
+  // light layer (ui/calm-intro-fx.js): ignition shockwave, hologram scan
+  shockR: 1, shockA: 0, scanY: 1, scanA: 0,
 });
 
 const clamp = (x) => (x < 0 ? 0 : x > 1 ? 1 : x);
@@ -43,15 +51,16 @@ const bump = (t, a, b) => Math.sin(Math.PI * span(t, a, b));
 export function introFrame(t, { reduced = false } = {}) {
   if (reduced || !(t < INTRO.total)) return FINAL;
   if (t < 0) t = 0;
+  t *= INTRO.k; // from here on: authoring time
 
   // 1. DEEP SPACE → 2. GALAXY BIRTH: far stars and a haze, then the galaxy grows from its core
   const deep = easeOut(span(t, 0.1, 0.9)) * (1 - span(t, 6.0, 7.2));
-  const haze = easeOut(span(t, 0, 1.5)) * (1 - easeInOut(span(t, 5.2, 6.6)));
-  const gform = easeOut(span(t, 0.5, 2.4));
+  const haze = easeOut(span(t, 2.6, 4.4)) * (1 - easeInOut(span(t, 5.2, 6.6)));
+  const gform = easeOut(span(t, 0.5, 2.4)); // (the star spiral is hidden by calm-intro.js; the roles below are unused)
 
   // 3. THE PULL: the disc tightens (what is left of it) and the camera pushes in, then eases back
   const gcol = easeInOut(span(t, 2.2, 5.6));
-  const zoom = 1 + 0.35 * bump(t, 2.0, 5.0);
+  const zoom = 1 + 0.06 * bump(t, 3.0, 5.0);
 
   // star roles (each star has its own stagger inside its role's window, see calm-intro-stars.js)
   const orbitM = span(t, 2.5, 5.2); // leave the disc along curves, settle on the three orbits
@@ -87,9 +96,18 @@ export function introFrame(t, { reduced = false } = {}) {
   const chrome = [0, 1, 2].map((i) => easeOut(span(t, 6.8 + i * 0.06, 7.3 + i * 0.06)));
 
   // the real startup check line: in while the galaxy turns, out at the end
-  const checks = easeOut(span(t, 0.9, 1.4)) * (1 - span(t, 6.9, INTRO.total));
+  const checks = easeOut(span(t, 0.9, 1.4)) * (1 - span(t, 6.9, AUTH));
+
+  // 8. LIGHT LAYER (ui/calm-intro-fx.js): four ribbons fly in from the four corners one after another and
+  // merge at the core just as it ignites; then a shockwave and one hologram scan line
+  const fly = [0, 1, 2, 3].map((i) => easeInOut(span(t, 0.9 + i * 0.17, 3.7 + i * 0.17)));
+  const shockR = span(t, 4.3, 5.9);
+  const shockA = easeOut(span(t, 4.3, 4.45)) * (1 - easeInOut(span(t, 4.45, 5.9)));
+  const scanY = easeInOut(span(t, 4.8, 6.1));
+  const scanA = bump(t, 4.8, 6.1);
 
   return {
+    shockR, shockA, scanY, scanA, fly,
     haze, deep, gform, gcol, coreM, orbitM, letM, satM, fCore, fOrbit, fLet, fSat, dust, zoom,
     grid, gather, draw, spin, glow, flash, orbits, sats, markA, decode, sweep, warm, chrome, checks,
   };
@@ -97,9 +115,10 @@ export function introFrame(t, { reduced = false } = {}) {
 
 /**
  * Galaxy rotation angle (rad) at time t: slow at first, speeding up through the pull
- * (angular speed 0.3 → 1.5 rad/s over 2.2–4.2 s). Closed form, so it is continuous and cheap.
+ * (angular speed 0.3 → 1.5 rad/s over 2.2–4.2 s of authoring time). Closed form, so it is continuous and cheap.
  */
 export function galaxyAngle(t) {
+  t *= INTRO.k; // authoring time
   const D = 2.0;
   const x = clamp((t - 2.2) / D);
   return 0.3 * t + 1.2 * (D / 3) * x * x * x + 1.2 * Math.max(0, t - 4.2);
