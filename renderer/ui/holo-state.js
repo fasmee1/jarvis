@@ -15,14 +15,14 @@ const PROCESSING = new Set(['TRANSCRIBING', 'THINKING', 'TOOL_RUNNING', 'STREAMI
  * audio     how strongly the real level drives glow / particles (0..1)
  */
 const BASE = {
-  STANDBY: { glow: 0.62, speed: 1, swarm: 0.15, pulse: 0, orange: 0.3, wave: 0, audio: 0 },
-  WAKE: { glow: 0.42, speed: 0.55, swarm: 0.08, pulse: 0, orange: 0.22, wave: 0, audio: 0 },
-  LISTENING: { glow: 0.95, speed: 1.25, swarm: 0.45, pulse: 0, orange: 0.24, wave: 0.55, audio: 1 },
-  FOLLOW_UP: { glow: 0.78, speed: 1.1, swarm: 0.3, pulse: 0, orange: 0.24, wave: 0.35, audio: 0.6 },
-  THINKING: { glow: 0.9, speed: 1.9, swarm: 0.7, pulse: 0.9, orange: 0.4, wave: 0, audio: 0 },
-  SPEAKING: { glow: 0.82, speed: 1.3, swarm: 0.4, pulse: 0, orange: 0.34, wave: 0.85, audio: 1 },
-  APPROVAL: { glow: 0.72, speed: 0.7, swarm: 0.2, pulse: 0, orange: 0.62, wave: 0, audio: 0 },
-  ERROR: { glow: 0.5, speed: 0.35, swarm: 0.1, pulse: 0, orange: 0.8, wave: 0, audio: 0 },
+  STANDBY: { glow: 0.775, speed: 1, swarm: 0.15, pulse: 0, orange: 0.3, wave: 0, audio: 0 },
+  WAKE: { glow: 0.525, speed: 0.55, swarm: 0.08, pulse: 0, orange: 0.22, wave: 0, audio: 0 },
+  LISTENING: { glow: 1.188, speed: 1.25, swarm: 0.45, pulse: 0, orange: 0.24, wave: 0.55, audio: 1 },
+  FOLLOW_UP: { glow: 0.975, speed: 1.1, swarm: 0.3, pulse: 0, orange: 0.24, wave: 0.35, audio: 0.6 },
+  THINKING: { glow: 1.125, speed: 1.9, swarm: 0.7, pulse: 0.9, orange: 0.4, wave: 0, audio: 0 },
+  SPEAKING: { glow: 1.025, speed: 1.3, swarm: 0.4, pulse: 0, orange: 0.34, wave: 0.85, audio: 1 },
+  APPROVAL: { glow: 0.9, speed: 0.7, swarm: 0.2, pulse: 0, orange: 0.62, wave: 0, audio: 0 },
+  ERROR: { glow: 0.625, speed: 0.35, swarm: 0.1, pulse: 0, orange: 0.8, wave: 0, audio: 0 },
 };
 
 export function holoKind(state) {

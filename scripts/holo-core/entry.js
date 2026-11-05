@@ -50,7 +50,6 @@ const RIBBONS = [
   { R: 0.96, w: 0.32, tilt: [-0.74, 0.5, -0.25], phase: Math.PI / 2, twist: 0, spin: -0.065, oAt: 0.6, oW: 0.2 },
   { R: 1.05, w: 0.24, tilt: [0.28, -0.86, 0.9], phase: Math.PI / 2.4, twist: 1, spin: 0.04, oAt: 0.36, oW: 0.14 },
   { R: 0.92, w: 0.34, tilt: [0.98, -0.32, 1.6], phase: Math.PI / 2, twist: 0.5, spin: -0.035, oAt: 0.83, oW: 0.18 },
-  { R: 1.12, w: 0.1, tilt: [0.16, 0.2, 0.0], phase: Math.PI / 2, twist: 0, spin: 0.022, oAt: 0.7, oW: 0.1 },
 ];
 
 function ribbonGeometry({ R, w, phase, twist }, seg = 360) {
@@ -156,8 +155,6 @@ const ORBITS = [
   { R: 1.24, tilt: [0.12, 0.05, 0.0], dash: 0, a: 0.16, head: 0.07 },
   { R: 1.32, tilt: [0.2, -0.1, 0.4], dash: 180, a: 0.12, head: -0.045 },
   { R: 1.42, tilt: [0.08, 0.14, -0.2], dash: 0, a: 0.08, head: 0.03 },
-  { R: 1.16, tilt: [1.2, 0.3, 0.6], dash: 0, a: 0.07, head: -0.06 },
-  { R: 1.52, tilt: [0.0, 0.0, 0.0], dash: 90, a: 0.06, head: 0 },
 ];
 
 function circleGeometry(R, n = 512) {
@@ -670,7 +667,7 @@ class HoloCore {
     this.ribbons.forEach((rb, i) => {
       rb.mesh.rotation.z = this.phase * rb.def.spin * 1.6;
       const u = rb.mat.uniforms;
-      u.uGlow.value = glow * (0.9 + wakeK) * (i === 4 ? 0.7 : 1);
+      u.uGlow.value = glow * (0.9 + wakeK) * 1.4;
       u.uOrange.value = I ? Math.max(cur.orange, I.warm * 0.85) : cur.orange;
       u.uDraw.value = I ? I.draw * 1.02 : 2;
     });
@@ -681,7 +678,7 @@ class HoloCore {
       o.line.rotation.z += dt * cur.speed * 0.01 * (o.def.head >= 0 ? 1 : -1);
       const u = o.mat.uniforms;
       u.uHead.value = (u.uHead.value + dt * cur.speed * o.def.head + 1) % 1;
-      u.uAlpha.value = o.def.a * Math.min(1.4, glow + 0.2);
+      u.uAlpha.value = o.def.a * 1.5 * Math.min(1.4, glow + 0.2);
       u.uHeadA.value = o.def.head ? 0.85 * bootK * Math.min(1, cur.glow + 0.2) : 0;
     }
     this.shared.uDrawL.value = I ? I.orbits[0] : 2;
