@@ -9,9 +9,9 @@
 
 import {
   WebGLRenderer, Scene, PerspectiveCamera, Group, Mesh, Points, LineLoop, LineSegments,
-  BufferGeometry, BufferAttribute, PlaneGeometry, ShaderMaterial, AdditiveBlending, DoubleSide, Color, Vector2, Vector4,
+  BufferGeometry, BufferAttribute, PlaneGeometry, SphereGeometry, ShaderMaterial, AdditiveBlending, DoubleSide, Color, Vector2, Vector4,
 } from 'three';
-import { holoTarget, easeToward } from '../../renderer/ui/holo-state.js';
+import { holoTarget, holoKind, easeToward } from '../../renderer/ui/holo-state.js';
 
 const TAU = Math.PI * 2;
 const DESIGN = 1200; // canvas size in stage px (the 720 core box sits in the middle)
@@ -22,6 +22,7 @@ const BANDS = 16; // audio bands passed to the shaders
 const CORE_SCALE = 1.2; // size of the ribbons, orbit lines and particles (1 = original)
 const PULSES = 4; // pulse slots per ribbon
 
+const ERR_COLOR = new Color('#FF5A44');
 const C = {
   blue: new Color('#087BFF'),
   holo: new Color('#20B8FF'),
@@ -46,12 +47,14 @@ function rng(seed) {
 // ---------- ribbons ----------
 // R radius, w width, tilt Euler (rad), phase: 0 = hoop, π/2 = flat ring, twist: turns of the
 // strip per lap (0.5 = Möbius), spin rad/s at speed 1, orange region centre / width (u 0..1)
-const RIBBONS = [
-  { R: 1.0, w: 0.4, tilt: [0.62, 0.38, 0.3], phase: Math.PI / 2, twist: 0.5, spin: 0.05, oAt: 0.12, oW: 0.24 },
-  { R: 0.96, w: 0.32, tilt: [-0.74, 0.5, -0.25], phase: Math.PI / 2, twist: 0, spin: -0.065, oAt: 0.6, oW: 0.2 },
-  { R: 1.05, w: 0.24, tilt: [0.28, -0.86, 0.9], phase: Math.PI / 2.4, twist: 1, spin: 0.04, oAt: 0.36, oW: 0.14 },
-  { R: 0.92, w: 0.34, tilt: [0.98, -0.32, 1.6], phase: Math.PI / 2, twist: 0.5, spin: -0.035, oAt: 0.83, oW: 0.18 },
-];
+// Fixed atom layout: four equal rings, each tipped about X then turned about the view axis in
+// 45° steps (order 'ZXY'), so the ellipses cross at the centre with 8 pointed ends. No spin.
+const ATOM_TIP = 1.12;
+const ROLL_SPEED = 0.07; // rad/s, constant roll of the whole atom around the view axis
+const RIBBONS = [0, 1, 2, 3].map((k) => ({
+  R: 1.0, w: 0.3, tilt: [ATOM_TIP, 0, (k * Math.PI) / 4], phase: Math.PI / 2, twist: 0, spin: 0,
+  oAt: 0.12 + k * 0.125, oW: 0.2, // orange arcs 90° apart in the view, one per ring
+}));
 
 function ribbonGeometry({ R, w, phase, twist }, seg = 360) {
   const pos = new Float32Array((seg + 1) * 2 * 3);
@@ -100,20 +103,47 @@ void main() {
 }`;
 
 const RIBBON_FS = /* glsl */`
-uniform float uTime, uGlow, uOrange, uOAt, uOW, uSeed, uCamZ, uDraw;
+uniform float uTime, uGlow, uOrange, uOAt, uOW, uSeed, uCamZ, uDraw, uBin, uBinFlow;
 uniform vec4 uPulse[${PULSES}];
 uniform vec3 uBlue, uHolo, uCyan, uOrangeC;
 varying vec2 vUv;
 varying float vFres;
 varying float vDepth;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+// binary digits running forward along the ribbon, in small groups (only while thinking)
+float binaryDigits(float u, float v) {
+  const float COLS = 110.0, ROWS = 3.0;
+  float cv = (v - 0.1) / 0.8 * ROWS;
+  float row = floor(cv);
+  float rh = hash(vec2(row, uSeed));
+  float cu = u * COLS - uBinFlow * (1.5 + rh * 2.5);
+  float aa = max(fwidth(cu), fwidth(cv)) * 0.75;
+  float col = mod(floor(cu), COLS);
+  float h = hash(vec2(col, row + uSeed));
+  float bit = step(0.5, hash(vec2(col + floor(uBinFlow * 0.8 + h * 7.0), row - uSeed)));
+  vec2 q = vec2(fract(cu), fract(cv)) - 0.5;
+  float zero = 1.0 - smoothstep(0.075 - aa, 0.075 + aa, abs(length(q / vec2(0.62, 1.0)) - 0.3));
+  float one = (1.0 - smoothstep(0.06 - aa, 0.06 + aa, abs(q.x))) * (1.0 - smoothstep(0.34 - aa, 0.34 + aa, abs(q.y)));
+  float group = smoothstep(0.5, 0.8, 0.5 + 0.5 * sin(u * 6.2831 * 3.0 - uBinFlow * 0.35 + row * 2.1 + uSeed));
+  float inside = step(0.0, cv) * step(cv, ROWS);
+  return mix(zero, one, bit) * group * step(0.3, h) * inside;
+}
 void main() {
   float u = vUv.x, v = vUv.y;
+  float bin = binaryDigits(u, v);
   float ac = abs(v * 2.0 - 1.0);
-  float edge = smoothstep(0.78, 1.0, ac) * 0.7 + smoothstep(0.965, 1.0, ac) * 0.9;
+  // edge lines keep the same thickness on screen (in pixels) from any viewing angle
+  float epx = (1.0 - ac) / max(fwidth(ac), 1e-4);
+  float edge = smoothstep(5.0, 0.0, epx) * 0.7 + smoothstep(1.7, 0.0, epx) * 0.9;
   float fill = 0.07 * (1.0 - ac * 0.5);
   float wires = pow(0.5 + 0.5 * cos(v * 6.2831 * 13.0), 14.0) * 0.32;
-  vec2 cell = vec2(floor(u * 1100.0), floor(v * 22.0));
+  // light runs forward along every wire, each at its own pace, so the ribbon always looks alive
+  float wid = floor(v * 13.0 + 0.5);
+  float wh = hash(vec2(wid, uSeed));
+  float run = 0.5 + 0.5 * sin(u * 6.2831 * (4.0 + floor(wh * 4.0)) - uTime * (0.7 + wh * 0.9) + wid * 1.7);
+  wires *= 0.35 + 1.5 * run * run;
+  // speckle drifts forward too
+  vec2 cell = vec2(floor(u * 1100.0 - uTime * 22.0), floor(v * 22.0));
   float h = hash(cell + uSeed);
   float dots = step(0.94, h) * (0.45 + 0.55 * sin(uTime * 1.7 + h * 50.0)) * 0.55;
   float fres = pow(clamp(vFres, 0.0, 1.0), 1.6);
@@ -137,10 +167,17 @@ void main() {
   // a quick blue → orange turn so the arcs read orange, not a purple in-between
   float ot = clamp(om * (0.85 + edge) + po, 0.0, 1.0);
   vec3 col = mix(blue, uOrangeC, smoothstep(0.0, 0.55, ot));
+  // glass sheen: a soft white-cyan band slides along the ribbon and shows most at the grazing edges
+  float sheen = pow(0.5 + 0.5 * sin(u * 6.2831 * 2.0 - uTime * 0.45 + uSeed), 7.0);
+  base += sheen * (0.05 + 0.22 * fres + edge * 0.25);
+  col = mix(col, vec3(0.82, 0.95, 1.0), clamp(sheen * (0.25 + fres * 0.45), 0.0, 0.5));
   base += om * (0.25 + edge * 0.9);
   // back of the structure is dimmer: real depth
-  float depthK = mix(0.38, 1.0, smoothstep(-uCamZ - 1.1, -uCamZ + 1.0, vDepth));
+  float depthK = mix(0.4, 1.12, smoothstep(-uCamZ - 1.3, -uCamZ + 1.1, vDepth));
   float a = (base + (pe + po) * (0.5 + edge * 1.2)) * uGlow * depthK;
+  float binA = bin * uBin;
+  a += binA * 0.8 * depthK * min(uGlow, 1.0);
+  col = mix(col, uCyan, clamp(binA, 0.0, 0.8));
   // boot intro: the ribbon draws itself on from u = 0, with a bright front (uDraw > 1: whole)
   float dd = uDraw - u;
   a *= smoothstep(-0.004, 0.012, dd);
@@ -244,6 +281,29 @@ void main() {
   a *= a;
   vec3 col = vC > 1.0 - uOrangeShare * 0.12 ? uOrangeC : mix(uBlue, uCyan, vC);
   gl_FragColor = vec4(col * a * vA, a * vA);
+}`;
+
+// ---------- far dust (two parallax layers, camera-facing) ----------
+const DUST_VS = /* glsl */`
+attribute vec4 aD; // x, y (world), size, phase
+uniform float uTime, uPx, uSpeed, uAlpha, uSpan;
+varying float vA;
+void main() {
+  float x = mod(aD.x + uSpan + uTime * uSpeed, uSpan * 2.0) - uSpan;
+  float y = aD.y + sin(uTime * 0.12 + aD.w * 6.2831) * 0.04;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(x, y, 0.0, 1.0);
+  float edge = 1.0 - smoothstep(uSpan * 0.7, uSpan, abs(x));
+  vA = uAlpha * edge * (0.5 + 0.5 * sin(uTime * (0.4 + aD.w) + aD.w * 40.0));
+  gl_PointSize = aD.z * uPx;
+}`;
+const DUST_FS = /* glsl */`
+uniform vec3 uColor;
+varying float vA;
+void main() {
+  float d = length(gl_PointCoord - 0.5);
+  float a = smoothstep(0.5, 0.0, d);
+  a *= a * vA;
+  gl_FragColor = vec4(uColor * a, a);
 }`;
 
 // ---------- voice strands (camera-facing) ----------
@@ -355,6 +415,59 @@ void main() {
   gl_FragColor = vec4(mix(col, vec3(1.0), glow * 0.35) * a, a);
 }`;
 
+
+// ---------- glass shell + inner glow (the "ball": depth cue around the rings) ----------
+const SHELL_R = 1.2;
+const SHELL_VS = /* glsl */`
+varying vec3 vP;
+varying float vFres;
+varying float vDepth;
+void main() {
+  vP = position;
+  vec4 mv = modelViewMatrix * vec4(position, 1.0);
+  vec3 n = normalize(normalMatrix * normal);
+  vFres = 1.0 - abs(dot(n, normalize(-mv.xyz)));
+  vDepth = mv.z;
+  gl_Position = projectionMatrix * mv;
+}`;
+const SHELL_FS = /* glsl */`
+uniform float uTime, uAlpha, uCamZ;
+uniform vec3 uHolo, uCyan, uOrangeC;
+varying vec3 vP;
+varying float vFres;
+varying float vDepth;
+float gridLine(float x, float n) {
+  float c = x * n;
+  float d = abs(fract(c - 0.5) - 0.5) / max(fwidth(c), 1e-4);
+  return 1.0 - smoothstep(0.0, 1.2, d);
+}
+void main() {
+  vec3 q = normalize(vP);
+  float lat = asin(clamp(q.y, -1.0, 1.0)) / 3.14159265;
+  float lon = atan(q.z, q.x) / 6.2831853;
+  float grid = max(gridLine(lat, 12.0), gridLine(lon, 24.0) * (1.0 - abs(q.y) * 0.85));
+  float rim = pow(clamp(vFres, 0.0, 1.0), 2.4);
+  // a soft band of light sweeps up the shell, an orange glint drifts around the equator
+  float band = exp(-pow((lat - (fract(uTime * 0.05) * 2.0 - 1.0) * 0.5) * 9.0, 2.0));
+  float glint = pow(0.5 + 0.5 * cos((lon - uTime * 0.03) * 6.2831853), 24.0) * exp(-lat * lat * 40.0);
+  float front = smoothstep(-uCamZ - 1.4, -uCamZ + 1.2, vDepth);
+  float a = (rim * 0.9 + grid * (0.05 + rim * 0.25) + band * (0.04 + grid * 0.3) + glint * 0.25) * mix(0.35, 1.0, front) * uAlpha;
+  vec3 col = mix(uHolo, uCyan, clamp(rim * 0.9 + band * 0.5, 0.0, 1.0));
+  col = mix(col, uOrangeC, clamp(glint * 0.7, 0.0, 0.7));
+  a = clamp(a, 0.0, 1.0);
+  gl_FragColor = vec4(col * a, a);
+}`;
+const GLOW_FS = /* glsl */`
+uniform vec3 uHolo, uBlue;
+uniform float uAlpha;
+varying vec2 vUv;
+void main() {
+  float d = length(vUv - 0.5) * 2.0;
+  float core = exp(-d * d * 5.0) * 0.5 + exp(-d * 3.2) * 0.16;
+  float a = core * smoothstep(1.0, 0.55, d) * uAlpha;
+  gl_FragColor = vec4(mix(uBlue, uHolo, exp(-d * d * 8.0)) * a, a);
+}`;
+
 // premultiplied output (rgb * a, a) + additive blending = gl.blendFunc(ONE, ONE): light adds up, the canvas alpha stays honest
 const additive = (o) => new ShaderMaterial({ transparent: true, depthWrite: false, depthTest: false, blending: AdditiveBlending, premultipliedAlpha: true, ...o });
 
@@ -382,6 +495,26 @@ class HoloCore {
     this.lost = false;
     this.onLost = null;
     this.rand = rng(11); // where a new pulse starts on its ribbon
+    this.look = { x: 0, y: 0, vx: 0, vy: 0, tx: 0, ty: 0 }; // soft lean toward the pointer (spring)
+    this.flashAt = -1e9; // finished a job: one soft flash
+    this.rippleAt = -1e9;
+    this.err = 0; // eased 0..1 while in ERROR (the orange turns red-orange)
+    this.bin = 0; // eased 0..1 while thinking (binary digits on the ribbons)
+    this.binFlow = 0; // digit clock: speed changes never jump
+    this.slow = 0; // eco mode: counts slow frames
+    this._onMove = (e) => {
+      this.look.tx = (e.clientX / (window.innerWidth || 1) - 0.5) * 2;
+      this.look.ty = (e.clientY / (window.innerHeight || 1) - 0.5) * 2;
+    };
+    this._onLeave = () => { this.look.tx = 0; this.look.ty = 0; };
+    // a press on empty space sends one soft ripple out of the core
+    this._onDown = (e) => {
+      if (this.reduced || (e.target && e.target.closest && e.target.closest('button, a, input, textarea, select, [role="button"]'))) return;
+      this.rippleAt = this.t;
+    };
+    window.addEventListener('pointermove', this._onMove, { passive: true });
+    window.addEventListener('pointerdown', this._onDown, { passive: true });
+    document.addEventListener('mouseleave', this._onLeave);
 
     this.renderer = new WebGLRenderer({ canvas, alpha: true, antialias: this.quality === 'high', premultipliedAlpha: true, powerPreference: 'high-performance' });
     this.renderer.setClearColor(0x000000, 0);
@@ -400,24 +533,44 @@ class HoloCore {
   }
 
   _build() {
-    const shared = { uTime: { value: 0 }, uCamZ: { value: CAM_Z }, uPx: { value: 1 }, uDrawL: { value: 2 } };
+    const shared = { uBin: { value: 0 }, uBinFlow: { value: 0 }, uTime: { value: 0 }, uCamZ: { value: CAM_Z }, uPx: { value: 1 }, uDrawL: { value: 2 } };
     this.shared = shared;
     const bandsU = { value: this.bands };
     this.bandsU = bandsU;
 
+    this.orangeCol = C.amber.clone(); // eased toward red-orange in ERROR
+
+    // glass shell around the rings + a soft glow at the centre
+    this.shellMat = additive({
+      side: DoubleSide,
+      vertexShader: SHELL_VS, fragmentShader: SHELL_FS,
+      uniforms: { uTime: shared.uTime, uCamZ: shared.uCamZ, uAlpha: { value: 0 }, uHolo: { value: C.holo }, uCyan: { value: C.cyan }, uOrangeC: { value: this.orangeCol } },
+    });
+    this.shell = new Mesh(new SphereGeometry(SHELL_R, this.quality === 'high' ? 72 : 40, this.quality === 'high' ? 54 : 30), this.shellMat);
+    this.shell.visible = false; // the big glass ball is turned off by request
+    this.cluster.add(this.shell);
+    this.glowMat = additive({
+      vertexShader: PLANE_VS, fragmentShader: GLOW_FS,
+      uniforms: { uHolo: { value: C.holo }, uBlue: { value: C.blue }, uAlpha: { value: 0 } },
+    });
+    this.glow = new Mesh(new PlaneGeometry(3.4, 3.4), this.glowMat);
+    this.glow.renderOrder = -2;
+    this.flat.add(this.glow);
+
     // ribbons
     this.ribbons = RIBBONS.map((def, i) => {
       const holder = new Group();
+      holder.rotation.order = 'ZXY';
       holder.rotation.set(def.tilt[0], def.tilt[1], def.tilt[2]);
       const mat = additive({
         side: DoubleSide,
         vertexShader: RIBBON_VS,
         fragmentShader: RIBBON_FS,
         uniforms: {
-          uTime: shared.uTime, uCamZ: shared.uCamZ,
+          uTime: shared.uTime, uCamZ: shared.uCamZ, uBin: shared.uBin, uBinFlow: shared.uBinFlow,
           uGlow: { value: 0 }, uOrange: { value: 0 }, uDraw: { value: 2 }, uOAt: { value: def.oAt }, uOW: { value: def.oW }, uSeed: { value: i * 17.3 },
           uPulse: { value: Array.from({ length: PULSES }, () => new Vector4(0, 0, 0, 0)) },
-          uBlue: { value: C.blue }, uHolo: { value: C.holo }, uCyan: { value: C.cyan }, uOrangeC: { value: C.amber },
+          uBlue: { value: C.blue }, uHolo: { value: C.holo }, uCyan: { value: C.cyan }, uOrangeC: { value: this.orangeCol },
         },
       });
       const mesh = new Mesh(ribbonGeometry(def, this.quality === 'high' ? 360 : 200), mat);
@@ -531,6 +684,39 @@ class HoloCore {
       return { d, mat };
     });
 
+    // far dust: two layers drifting at different speeds (parallax), behind everything
+    this.dusts = [
+      { n: 260, size: [1.4, 2.6], speed: 0.012, alpha: 0.5, color: C.cyan, seed: 21 },
+      { n: 140, size: [2.2, 4.0], speed: 0.03, alpha: 0.4, color: C.holo, seed: 33 },
+    ].map((d) => {
+      const r = rng(d.seed);
+      const span = DESIGN / PX_PER_UNIT / 2; // half the canvas in world units
+      const pos = new Float32Array(d.n * 3);
+      const a = new Float32Array(d.n * 4);
+      for (let i = 0; i < d.n; i++) a.set([(r() * 2 - 1) * span, (r() * 2 - 1) * span, d.size[0] + r() * (d.size[1] - d.size[0]), r()], i * 4);
+      const g = new BufferGeometry();
+      g.setAttribute('position', new BufferAttribute(pos, 3));
+      g.setAttribute('aD', new BufferAttribute(a, 4));
+      const mat = additive({
+        vertexShader: DUST_VS, fragmentShader: DUST_FS,
+        uniforms: { uTime: shared.uTime, uPx: shared.uPx, uSpeed: { value: d.speed }, uAlpha: { value: 0 }, uSpan: { value: span }, uColor: { value: d.color } },
+      });
+      const pts = new Points(g, mat);
+      pts.frustumCulled = false;
+      pts.renderOrder = -1;
+      this.flat.add(pts);
+      return { d, mat, pts };
+    });
+
+    // scan line: one faint band sweeps down through the stage every half minute
+    this.scanMat = additive({
+      vertexShader: PLANE_VS, fragmentShader: STREAK_FS,
+      uniforms: { uBlue: { value: C.holo }, uOrangeC: { value: C.warm }, uAlpha: { value: 0 }, uOrange: { value: 0 } },
+    });
+    this.scan = new Mesh(new PlaneGeometry(DESIGN / PX_PER_UNIT, 0.09), this.scanMat);
+    this.scan.visible = false;
+    this.flat.add(this.scan);
+
     // wake ripple
     this.rippleMat = additive({
       vertexShader: LINE_VS, fragmentShader: LINE_FS,
@@ -579,6 +765,8 @@ class HoloCore {
   // ---------- inputs (same names as the 2D Core) ----------
   setState(s) {
     if (s === this.state) return;
+    const was = holoKind(this.state), now = holoKind(s);
+    if (!this.reduced && (was === 'THINKING' || was === 'SPEAKING') && now === 'STANDBY') this.flashAt = this.t;
     this.state = s;
     this.pulseClock = 0;
   }
@@ -643,6 +831,7 @@ class HoloCore {
     this.phase += dt * cur.speed * (1 + (I ? I.spin : 0));
     this.shared.uTime.value = this.t;
 
+
     // timed pulses while processing; every fourth is orange
     if (tgt.pulse > 0) {
       this.pulseClock -= dt;
@@ -661,7 +850,9 @@ class HoloCore {
     }
 
     const breath = this.reduced ? 1 : 1 + 0.07 * Math.sin((this.t / 5) * TAU);
-    const glow = cur.glow * breath * bootK;
+    const flashP = (this.t - this.flashAt) / 1.1;
+    const flashK = flashP >= 0 && flashP < 1 ? Math.sin(Math.PI * Math.sqrt(flashP)) * 0.3 : 0;
+    const glow = cur.glow * breath * bootK * (1 + flashK);
     const wakeP = (this.t - this.wakeAt) / 0.9;
     const wakeK = wakeP >= 0 && wakeP < 1 ? Math.sin(Math.PI * wakeP) * 0.35 : 0;
 
@@ -673,11 +864,38 @@ class HoloCore {
       u.uOrange.value = I ? Math.max(cur.orange, I.warm * 0.85) : cur.orange;
       u.uDraw.value = I ? I.draw * 1.02 : 2;
     });
-    this.cluster.rotation.y = 0.28 * Math.sin(this.phase * 0.05) + this.phase * 0.012;
-    this.cluster.rotation.x = 0.1 * Math.sin(this.phase * 0.037);
+    // slow roll to the right, a soft breath, and a light lean toward the pointer (spring, so it floats)
+    const L = this.look;
+    if (this.reduced) { L.tx = 0; L.ty = 0; }
+    const h = Math.min(dt, 0.05);
+    L.vx += ((L.tx - L.x) * 3.5 - L.vx * 3.4) * h;
+    L.vy += ((L.ty - L.y) * 3.5 - L.vy * 3.4) * h;
+    L.x += L.vx * h;
+    L.y += L.vy * h;
+    const idle = this.reduced ? 0 : 1;
+    // fixed atom pose (no sway, no pointer lean); it only rolls on itself at a steady speed, like a ball rolling right
+    this.cluster.rotation.y = 0;
+    this.cluster.rotation.x = 0;
+    this.cluster.rotation.z = -((this.t * ROLL_SPEED * idle) % TAU);
+    // alive: a slow, uneven size swell (two sines, ~7 s and ~11 s) on top of the voice bump
+    const swell = this.reduced ? 0 : 0.04 + 0.03 * Math.sin((this.t / 7) * TAU) + 0.01 * Math.sin((this.t / 11) * TAU + 1.3);
+    this.cluster.scale.setScalar(CORE_SCALE * (1 + swell + this.voice * 0.03));
 
+    // binary digits: only while thinking (working with tools counts, the streamed answer does not)
+    const binT = this.state === 'THINKING' || this.state === 'TOOL_RUNNING' ? 1 : 0;
+    this.bin += (binT - this.bin) * Math.min(1, dt * (binT ? 2.5 : 1.2));
+    if (!this.reduced) this.binFlow += dt;
+    this.shared.uBin.value = this.bin * 0.85;
+    this.shared.uBinFlow.value = this.binFlow;
+
+    // state colours: error turns the orange toward a red-orange
+    const errT = holoKind(this.state) === 'ERROR' ? 1 : 0;
+    this.err += (errT - this.err) * Math.min(1, dt * 3);
+    this.orangeCol.copy(C.amber).lerp(ERR_COLOR, this.err);
+
+    this.shellMat.uniforms.uAlpha.value = 0.55 * Math.min(1.3, glow + 0.1) * (I ? Math.min(1, I.glow) : 1);
+    this.glowMat.uniforms.uAlpha.value = (0.5 + this.voice * 0.5 + cur.swarm * 0.2) * Math.min(1.2, glow) * (I ? Math.min(1, I.glow) : 1);
     for (const o of this.orbits) {
-      o.line.rotation.z += dt * cur.speed * 0.01 * (o.def.head >= 0 ? 1 : -1);
       const u = o.mat.uniforms;
       u.uHead.value = (u.uHead.value + dt * cur.speed * o.def.head + 1) % 1;
       u.uAlpha.value = o.def.a * 1.5 * Math.min(1.4, glow + 0.2);
@@ -709,7 +927,8 @@ class HoloCore {
       u.uAlpha.value = cur.wave * s.d.a * bootK * (0.45 + this.voice * 1.1);
     }
 
-    const rp = (this.t - this.wakeAt) / 1.1;
+    const rpAt = Math.max(this.wakeAt, this.rippleAt, this.flashAt);
+    const rp = (this.t - rpAt) / 1.1;
     if (rp >= 0 && rp < 1) {
       const q = 1 - Math.pow(1 - rp, 3);
       this.ripple.scale.setScalar(0.55 + q * 1.1);
@@ -724,11 +943,32 @@ class HoloCore {
     this.flareMat.uniforms.uAlpha.value = Math.min(1, glow * 0.9 + wakeK);
     this.flareMat.uniforms.uBreath.value = this.reduced ? 0 : 1;
 
+    // dust: parallax layers
+    for (const d of this.dusts) d.mat.uniforms.uAlpha.value = d.d.alpha * Math.min(1, glow * 0.9 + 0.2) * bootK;
+
+    // scan line: 2.6 s of every 30 s
+    const sc = (this.t % 30) / 2.6;
+    const half = DESIGN / PX_PER_UNIT / 2;
+    if (!this.reduced && !I && sc < 1) {
+      this.scan.visible = true;
+      this.scan.position.y = half - sc * half * 2;
+      this.scanMat.uniforms.uAlpha.value = 0.07 * Math.sin(Math.PI * sc);
+    } else this.scan.visible = false;
+
+    // eco mode: if the machine struggles for a few seconds, drop to the light quality once
+    if (this.quality === 'high' && dt > 0) {
+      this.slow = Math.max(0, Math.min(240, this.slow + (dt > 0.034 ? 1 : -1)));
+      if (this.slow >= 180) { this.setQuality('low'); for (const d of this.dusts) d.pts.visible = false; }
+    }
+
     this.renderer.render(this.scene, this.camera);
   }
 
   dispose() {
     this.canvas.removeEventListener('webglcontextlost', this._onLost);
+    window.removeEventListener('pointermove', this._onMove);
+    window.removeEventListener('pointerdown', this._onDown);
+    document.removeEventListener('mouseleave', this._onLeave);
     this.scene.traverse((o) => {
       if (o.geometry) o.geometry.dispose();
       if (o.material) o.material.dispose();
