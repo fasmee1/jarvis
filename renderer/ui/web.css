@@ -150,3 +150,10 @@
   .sk-line { animation: none; }
   .wb-prog i { transition: none; }
 }
+
+/* side-by-side pages: equal columns, a clear band at the bottom for the mini reactor */
+.wg { position: absolute; inset: 0; display: flex; gap: 10px; padding: 0 10px var(--foot, 40px); --foot: 40px; }
+.wg-cell { flex: 1 1 0; min-width: 0; min-height: 0; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 6px; overflow: hidden; }
+.wg-cell .wb-bar { flex-basis: 34px; height: 34px; padding: 0 4px 0 6px; }
+.wg-cell .wb-addr { margin: 0 4px 0 0; height: 26px; }
+.wg-cell .wb-addr-view { cursor: default; padding: 0 10px; font-size: 12px; }

@@ -840,6 +840,16 @@ body {
   opacity: 0.7;
 }
 
+.hud-search-btn {
+  left: 184px;
+}
+
+/* like the model picker, it belongs to the HUD */
+body.in-section .hud-search-btn,
+body.viewer-mode .hud-search-btn {
+  display: none;
+}
+
 .hamburger svg,
 .hud-sound-btn svg {
   width: 18px;
@@ -2043,8 +2053,20 @@ hr {
   color: var(--text-2);
 }
 
-#folder-pick .modal-card {
+#folder-pick .modal-card,
+#web-search .modal-card {
   width: min(560px, 92vw);
+}
+
+.web-search-input {
+  width: 100%;
+  margin: 12px 0 16px;
+  padding: 12px 14px;
+  font: inherit;
+  color: var(--text-1);
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border-hover);
+  border-radius: 10px;
 }
 
 .folder-pick-list {
@@ -2485,7 +2507,7 @@ body.viewer-mode .cam-indicator {
 .model-pick {
   position: fixed;
   top: 40px;
-  left: 184px;
+  left: 232px;
   height: 40px;
   padding: 0 4px 0 12px;
   z-index: 80;

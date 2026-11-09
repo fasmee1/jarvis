@@ -7,8 +7,8 @@ const O = $('orb');
 const P = $('panel');
 const card = $('card');
 
-const REPLY_W = 320;
-const REPLY_H = 236; // room for 2 lines of transcript + 4 of reply + the row + the text box
+const REPLY_W = 400;
+const REPLY_H = 256; // room for 2 lines of transcript + 4 of reply + the row + the text box
 const HIDE_MS = 6000; // bubble auto-hide after JARVIS finishes
 const TIP_MS = 600;
 const ERR_MS = 4500;

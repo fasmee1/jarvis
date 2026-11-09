@@ -3,7 +3,7 @@
 // "ทำต่อจากบทสนทนานี้" which continues one with --resume.
 
 import { linkParts } from './result-utils.js';
-import { historyToolRow, historyResultRow } from './tool-row.js';
+import { historyToolRow, historyResultRow, historyBlockRow } from './tool-row.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -195,6 +195,7 @@ export class HistoryPanel {
         ? m.parts.map((p) => {
           if (p.type === 'tool') return historyToolRow(p);
           if (p.type === 'result') return historyResultRow(p, (d) => this.o.openResult(d));
+          if (p.type === 'block') return historyBlockRow(p, (b) => this.o.openBlock(b));
           return el('div', {}, ...words(p.text));
         })
         : words(m.text);

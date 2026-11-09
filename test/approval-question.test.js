@@ -282,3 +282,16 @@ test('prompt: JARVIS is told to ask with recommended options in the popup', () =
   assert.match(p, /ห้ามถามยืนยันสิ่งที่ผู้ใช้ยังไม่เห็น/); // the popup covers the chat: the plan comes before the question
   assert.match(p, /multiSelect เป็น true/); // several answers → check boxes, one answer → round buttons
 });
+
+test('core: a plan whose closing fence has no newline is shown before the question opens', async () => {
+  const { core, events } = makeCore();
+  core.turnNo = 1;
+  core.turnPipe = core._makePipeline();
+  core.turnPipe.extractor.push('```jarvis-steps\n{"title":"แผน","steps":[{"title":"ทำหน้าแรก","detail":"มีปุ่มเพิ่มรายจ่าย"}]}\n```');
+  assert.ok(!events.some(([k, d]) => k === 'chat:item' && d.kind === 'steps')); // still held by the extractor
+  const p = ask(core, 'fl1');
+  const order = events.map(([k, d]) => (k === 'chat:item' && d.kind === 'steps' ? 'plan' : k === 'approval:request' ? 'question' : ''));
+  assert.ok(order.indexOf('plan') >= 0 && order.indexOf('plan') < order.indexOf('question'));
+  core.respondApproval({ id: 'fl1', decision: 'deny' });
+  await p;
+});

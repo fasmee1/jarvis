@@ -241,7 +241,8 @@ html[data-style="hud"] .hb-dot { right: -4px; top: -4px; width: 11px; height: 11
 html[data-style="hud"] .hud-sound-btn, html[data-style="hud"] .hf-btn { top: 20px; width: 40px; height: 40px; border: 0; border-radius: 0; background: rgba(5, 18, 32, 0.55); color: var(--teal); box-shadow: inset 0 0 0 1px var(--teal-faint); }
 html[data-style="hud"] .hud-sound-btn { left: 72px; }
 html[data-style="hud"] .hf-btn { left: 120px; }
-html[data-style="hud"] .model-pick { top: 20px; left: 168px; height: 40px; border-radius: 0; background: rgba(5, 18, 32, 0.55); border: 0; box-shadow: inset 0 0 0 1px var(--teal-faint); }
+html[data-style="hud"] .hud-search-btn { left: 168px; }
+html[data-style="hud"] .model-pick { top: 20px; left: 216px; height: 40px; border-radius: 0; background: rgba(5, 18, 32, 0.55); border: 0; box-shadow: inset 0 0 0 1px var(--teal-faint); }
 html[data-style="hud"] .hud-sound-btn:hover, html[data-style="hud"] .hf-btn:hover { color: var(--teal-hot); box-shadow: inset 0 0 0 1px var(--teal-dim), 0 0 14px rgba(0, 229, 255, 0.25); }
 
 /* ---------- buttons, fields, tabs ---------- */

@@ -51,6 +51,13 @@ export function historyToolRow(part) {
   return r.d;
 }
 
+/** An old screen block (steps, diagram, code …) in the history, with a button to show it again. */
+export function historyBlockRow(part, open) {
+  return el('div', { class: 'cv-result' },
+    el('span', { class: 'cv-result-t', text: `แสดงบนจอ: ${part.kind}` }),
+    el('button', { class: 'cv-result-open', type: 'button', text: 'เปิดดู', onclick: () => open(part) }));
+}
+
 /** An old screen result in the history: a card that opens the original result again. */
 export function historyResultRow(part, open) {
   const d = part.data || {};

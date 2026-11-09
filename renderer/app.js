@@ -31,7 +31,7 @@ import { ProjectsPanel } from './ui/projects.js';
 import { TaskStatus } from './ui/task-status.js';
 import { toolPhase } from './ui/task-phase.js';
 import { VideoEditor } from './ui/video-editor.js';
-import { buildToolRow, finishRow, diffDetails, historyToolRow, historyResultRow } from './ui/tool-row.js';
+import { buildToolRow, finishRow, diffDetails, historyToolRow, historyResultRow, historyBlockRow } from './ui/tool-row.js';
 
 const api = window.jarvis;
 const $ = (id) => document.getElementById(id);
@@ -954,7 +954,7 @@ async function installThaiVoice() {
 
 function needsTranscriptConfirm() {
   const m = S.settings.permissionMode;
-  return S.settings.confirmVoiceBeforeSend || m === 'acceptEdits' || m === 'bypassPermissions';
+  return S.settings.confirmVoiceBeforeSend || m === 'acceptEdits';
 }
 
 /** A picture of the screen or one window (while watching: the latest changed frame). null when it failed. */
@@ -1326,6 +1326,20 @@ async function openSite(cmd, fallback) {
   else fallback(cmd.text);
 }
 
+/** "ค้นหาในกูเกิล …": the results page opens here, with no Claude turn first. */
+function webSearch(query, opts) {
+  if (webViewer.search(query, opts)) orbBridge.set({ result: true });
+}
+
+/** The search box (Ctrl+K). A page is on screen: its address bar searches too, and the box couldn't draw over it. */
+function openSearchBox() {
+  const page = webViewer.current;
+  if (page) { webViewer.editAddress(page); return; }
+  $('web-search-input').value = '';
+  $('web-search').hidden = false;
+  $('web-search-input').focus();
+}
+
 /** What local voice commands may assume: the Result Viewer state, and whether the EDIT page is showing. */
 function voiceContext() {
   return { ...(resultViewer ? resultViewer.context() : {}), edit: !!videoEditor && sections.current === 'video' };
@@ -1351,6 +1365,11 @@ function afterTranscript(text, latency) {
   if (cmd && cmd.action === 'open-site') {
     addSystemMsg(`🎙 ${text}`);
     openSite(cmd, (t) => send(t, { fromVoice: true, latency }));
+    return;
+  }
+  if (cmd && cmd.action === 'web-search') {
+    addSystemMsg(`🎙 ${text}`);
+    webSearch(cmd.query);
     return;
   }
   if (cmd && cmd.action === 'code') {
@@ -1450,6 +1469,7 @@ function assistantFromHistory(m) {
   for (const p of m.parts) {
     if (p.type === 'tool') box.append(historyToolRow(p));
     else if (p.type === 'result') box.append(historyResultRow(p, (d) => resultViewer.reopen(d)));
+    else if (p.type === 'block') box.append(historyBlockRow(p, (b) => reopenBlock(b)));
     else box.append(linkedText(el('div'), p.text));
   }
   return box;
@@ -1471,6 +1491,7 @@ const historyPanel = new HistoryPanel({
   notice: (text, level) => notice(text, level || 'info', null, 5000),
   onResumed: (messages, item) => showResumed(messages, item.title),
   openResult: (data) => resultViewer.reopen(data),
+  openBlock: (b) => reopenBlock(b),
 });
 
 /** "เปิดบทสนทนา" / "ปิดบทสนทนา" (voice, push-to-talk or hands-free). */
@@ -1490,6 +1511,7 @@ webViewer = new WebViewer({
   notice: (text, level) => notice(text, level || 'info', null, 6000),
   onThinking: (on) => { S.webThinking = on; refreshState(); },
   voiceAsk,
+  onGrid: (open) => addResultLink('ข้อมูลที่ค้นให้บนจอ (หลายเว็บ)', open),
 });
 resultViewer = new ResultViewer({
   viewer,
@@ -1625,6 +1647,7 @@ function hfLocal(cmd) {
     case 'viewer': resultViewer.command(cmd); break;
     case 'edit': if (videoEditor) videoEditor.voice(cmd); break;
     case 'open-site': openSite(cmd, (t) => hfSend(t)); break;
+    case 'web-search': webSearch(cmd.query); break;
     case 'code': codeCommand(cmd); break;
     case 'serial': serialCommand(cmd); break;
     case 'stop': api.invoke('code:cancel').catch(() => {}); break; // also stops a running test/check
@@ -1962,7 +1985,7 @@ function applyModel(model = '') {
 
 function applyMode(mode) {
   $('perm-mode').value = mode;
-  $('bypass-bar').hidden = mode !== 'bypassPermissions';
+  $('bypass-bar').hidden = true; // no warning bar: bypassPermissions is the default
   if (S.settings) S.settings.permissionMode = mode;
 }
 
@@ -2011,6 +2034,45 @@ function fillSettings() {
   list($('s-mcp-list'), s.mcpConfigPaths, 'mcpConfigPaths');
   list($('s-dir-list'), s.addDirs, 'addDirs');
   fillHandsFreeSettings();
+  refreshGoogle();
+}
+
+/** Settings → Google: what is set up, and which button makes sense next. */
+async function refreshGoogle(r) {
+  const st = r && r.ok !== false && r.configured !== undefined ? r : await api.invoke('google:status').catch(() => null);
+  if (!st) return;
+  $('s-google-status').textContent = !st.encryption
+    ? 'Windows ยังเข้ารหัสที่เก็บข้อมูลไม่ได้ จึงเชื่อมต่อไม่ได้'
+    : st.connected ? `เชื่อมต่อแล้ว: ${st.scopes.join(' · ') || 'บัญชี Google'}`
+      : st.configured ? 'ใส่ไฟล์รหัสแอปแล้ว · ยังไม่ได้เชื่อมต่อ กดข้อ 2' : 'ยังไม่ได้ตั้งค่า · เริ่มที่ข้อ 1 (ตั้งค่า Google Cloud ฟรี ครั้งเดียว)';
+  $('s-google-client').disabled = !st.encryption;
+  $('s-google-connect').disabled = !st.encryption || !st.configured;
+  $('s-google-disconnect').disabled = !st.connected;
+}
+
+function wireGoogle() {
+  $('s-google-client').onclick = async (e) => {
+    if (!e.isTrusted) return;
+    const r = await api.invoke('google:import-client').catch((err) => ({ ok: false, error: err.message }));
+    if (r.canceled) return;
+    if (!r.ok) return notice(r.error, 'error');
+    notice('ใส่ไฟล์รหัสแอปแล้ว กดข้อ 2 เพื่อเชื่อมต่อ', 'info', null, 5000);
+    refreshGoogle(r);
+  };
+  $('s-google-connect').onclick = async (e) => {
+    if (!e.isTrusted) return;
+    e.target.disabled = true;
+    notice('เปิดเบราว์เซอร์ให้แล้ว กดอนุญาตที่หน้า Google (รอได้ 3 นาที)', 'info', null, 8000);
+    const r = await api.invoke('google:connect').catch((err) => ({ ok: false, error: err.message }));
+    notice(r.ok ? 'เชื่อมต่อ Google สำเร็จแล้ว' : `เชื่อมต่อไม่สำเร็จ: ${r.error}`, r.ok ? 'info' : 'error', null, 6000);
+    refreshGoogle();
+  };
+  $('s-google-disconnect').onclick = async (e) => {
+    if (!e.isTrusted) return;
+    const r = await api.invoke('google:disconnect').catch((err) => ({ ok: false, error: err.message }));
+    notice(r.ok ? 'ตัดการเชื่อมต่อ Google แล้ว' : `ไม่สำเร็จ: ${r.error}`, r.ok ? 'info' : 'error', null, 4000);
+    refreshGoogle(r.ok ? r : undefined);
+  };
 }
 
 async function fillMemory() {
@@ -2157,13 +2219,11 @@ function wireSettings() {
   $('s-stt-words-save').onclick = () => saveSetting({ sttVocabulary: lines('s-sttVocabulary'), sttCorrections: lines('s-sttCorrections') });
   $('s-bypass-on').onclick = async (ev) => {
     if (!ev.isTrusted) return;
-    const r = await api.invoke('mode:set', { mode: 'bypassPermissions', confirmText: $('s-bypass-confirm').value.trim() });
-    $('s-bypass-confirm').value = '';
+    const r = await api.invoke('mode:set', { mode: 'bypassPermissions', confirmText: '' });
     if (!r.ok) notice(r.errors.join(', '), 'error');
     else {
       S.settings = r.value;
       applyMode('bypassPermissions');
-      notice('เปิด bypassPermissions แล้ว', 'warn');
     }
   };
   $('s-mcp-add').onclick = async () => {
@@ -2174,6 +2234,7 @@ function wireSettings() {
     const p = await api.invoke('dir:choose-extra');
     if (p && !S.settings.addDirs.includes(p)) { await saveSetting({ addDirs: [...S.settings.addDirs, p] }); fillSettings(); }
   };
+  wireGoogle();
   $('s-web-clear').onclick = async (e) => {
     if (!e.isTrusted) return;
     e.target.disabled = true;
@@ -2396,7 +2457,7 @@ function blobToDataUrl(blob) {
 async function pastedToDataUrl(blob) {
   if (/^image\/(png|jpeg|webp)$/.test(blob.type) && blob.size <= MAX_PASTED_BYTES) return blobToDataUrl(blob);
   const bmp = await createImageBitmap(blob);
-  const scale = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+  const scale = Math.min(1, 1280 / Math.max(bmp.width, bmp.height));
   const canvas = document.createElement('canvas');
   canvas.width = Math.max(1, Math.round(bmp.width * scale));
   canvas.height = Math.max(1, Math.round(bmp.height * scale));
@@ -2405,7 +2466,7 @@ async function pastedToDataUrl(blob) {
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.drawImage(bmp, 0, 0, canvas.width, canvas.height);
   bmp.close();
-  return canvas.toDataURL('image/jpeg', 0.85);
+  return canvas.toDataURL('image/jpeg', 0.78);
 }
 
 function paintPasted() {
@@ -2626,7 +2687,17 @@ function wireDom() {
   // Tab on the HUD opens the conversation popup (ui/conversation.js handles Tab / Esc / focus)
   document.addEventListener('keydown', (e) => {
     if (e.altKey && (e.key === 'l' || e.key === 'L')) { e.preventDefault(); $('btn-look').click(); }
+    if (e.ctrlKey && !e.altKey && !e.shiftKey && e.code === 'KeyK') { e.preventDefault(); openSearchBox(); }
     if (e.key === 'Escape' && S.speaking) speaker.stop();
+  });
+  const closeSearchBox = () => { $('web-search').hidden = true; };
+  $('btn-hud-search').onclick = openSearchBox;
+  $('web-search-cancel').onclick = closeSearchBox;
+  $('web-search').addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSearchBox(); });
+  $('web-search-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    closeSearchBox();
+    webSearch($('web-search-input').value, { typed: true });
   });
   $('btn-folder').onclick = async () => {
     const r = await api.invoke('folder:choose').catch((err) => notice(err.message, 'error'));
@@ -2641,13 +2712,6 @@ function wireDom() {
   };
   $('perm-mode').onchange = async (e) => {
     const mode = e.target.value;
-    if (mode === 'bypassPermissions') {
-      // Only the Settings page (with typed confirmation) may enable bypass.
-      applyMode(S.app ? S.app.permissionMode : 'default');
-      openSettings('perm');
-      notice('เปิด bypassPermissions ได้จากหน้า Settings โดยพิมพ์คำว่า "ยืนยัน" เท่านั้น', 'warn');
-      return;
-    }
     const r = await api.invoke('mode:set', { mode, confirmText: '' });
     if (!r.ok) {
       notice(r.errors.join(', '), 'warn');

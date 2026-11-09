@@ -14,9 +14,12 @@
 
 import { vicon } from './stage-viewer.js';
 import { icon } from './cards.js';
+import { googleSearchUrl } from '../handsfree/commands.js';
+import { matchControl } from '../handsfree/web-act.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const SPLIT_KEY = 'jarvis.webSplit';
+const GOOGLE_TRIED_KEY = 'jarvis.googleSignInTried';
 const SPLIT_MIN = 0.5;
 const SPLIT_MAX = 0.75;
 const FOOT_MIN = 40;
@@ -107,6 +110,9 @@ export class WebViewer {
     this.split = loadSplit();
     this.sent = ''; // last web:bounds payload (skip duplicates)
     this.thinking = new Set();
+    this.lastGrid = null; // urls of the side-by-side set that was closed last
+    this.lastGridAt = 0;
+    this.grid = null; // { stageId, cells: [wt], root, visible, frozen }: pages side by side in one viewer tab
     this.last = null; // { url, title, tldr } for LAST REPLY
     this.lastAt = 0;
     this._buildPrompts();
@@ -124,6 +130,12 @@ export class WebViewer {
   get current() {
     const t = this.viewer.current;
     return t && t.kind === 'web' && t.ctl && t.ctl.web ? t.ctl.web : null;
+  }
+
+  /** The current viewer tab, when it is the side-by-side grid. */
+  get currentGrid() {
+    const t = this.viewer.current;
+    return t && t.kind === 'web' && t.ctl && t.ctl.grid ? t.ctl.grid : null;
   }
 
   // ---------- open ----------
@@ -144,6 +156,40 @@ export class WebViewer {
       return null;
     }
     return this._ensureTab(r.tabId, { url: r.url, question: opts.question || '', speak: opts.speak !== false, title: opts.title || '', jarvis: initiator === 'jarvis' });
+  }
+
+  /**
+   * Search from JARVIS; the summary panel answers the query.
+   * typed: the search box, where an address opens that site. Voice is always a Google search.
+   */
+  async search(query, { typed = false } = {}) {
+    const q = String(query || '').trim().slice(0, 300);
+    if (!q) return null;
+    const address = typed && /^\S+\.\S+$/.test(q);
+    const opts = { initiator: typed ? 'user' : 'jarvis', question: address ? '' : q };
+    if (address) return this.open(q, opts);
+    const url = googleSearchUrl(q);
+    // not signed in to Google: sign in first (the sign-in page continues to this search by itself)
+    const next = await this.googleSignIn(url);
+    return this.open(next || (typed ? q : url), opts);
+  }
+
+  /** → the sign-in page to open instead of the search, or null (signed in, or the user chose to search anyway). */
+  async googleSignIn(searchUrl) {
+    if (this.skipGoogleSignIn) return null;
+    const st = await this.api.invoke('web:google-status', { next: searchUrl }).catch(() => null);
+    if (!st || st.signedIn || !st.signInUrl) return null;
+    // Google refuses sign-in inside embedded apps ("เบราว์เซอร์หรือแอปนี้อาจไม่ปลอดภัย"). One try is offered; if
+    // it did not work, never send the user down that dead end again.
+    let tried = false;
+    try { tried = localStorage.getItem(GOOGLE_TRIED_KEY) === '1'; } catch { /* storage unavailable */ }
+    if (tried) return null;
+    this.o.speak('ยังไม่ได้เข้าสู่ระบบ Google ครับ เลือกบนจอได้เลย');
+    const c = await this.confirm('ยังไม่ได้เข้าสู่ระบบ Google — ลองเข้าสู่ระบบก่อนไหมครับ? (Google อาจไม่ยอมให้เข้าในแอปนี้ ถ้าไม่ผ่านผมจะค้นหาโดยไม่ล็อกอินให้แทน)', { yes: 'ลองเข้าสู่ระบบ', no: 'ค้นหาเลย' });
+    if (!c.allow) { this.skipGoogleSignIn = true; return null; } // "ค้นหาเลย" holds until JARVIS restarts
+    try { localStorage.setItem(GOOGLE_TRIED_KEY, '1'); } catch { /* storage unavailable */ }
+    this.o.speak('เปิดหน้าเข้าสู่ระบบ Google ให้แล้วครับ กรอกเองบนจอ ถ้า Google ไม่ให้เข้า ให้พูดค้นหาใหม่ได้เลย ผมจะค้นแบบไม่ล็อกอินให้');
+    return st.signInUrl;
   }
 
   _ensureTab(tabId, opts = {}) {
@@ -389,6 +435,13 @@ export class WebViewer {
   }
 
   _syncNow() {
+    const grid = this.currentGrid;
+    if (this.grid && this.grid !== grid) this.grid.visible = false;
+    if (grid) {
+      for (const t of this.tabs.values()) if (t.visible) t.visible = false;
+      this._syncGrid(grid);
+      return;
+    }
     const wt = this.current;
     for (const t of this.tabs.values()) if (t !== wt && t.visible) t.visible = false;
     if (!wt || !wt.el) {
@@ -452,8 +505,10 @@ export class WebViewer {
     if (b) foot.style.paddingLeft = `${Math.max(16, Math.ceil(b.cx + b.r - sr.left) + 12)}px`;
   }
 
-  _send(wt, visible, rect = null) {
-    const payload = { tabId: wt ? wt.id : null, visible, rect: rect ? { x: rect.x, y: rect.y, width: rect.width, height: rect.height } : null };
+  _send(wt, visible, rect = null, views = null) {
+    const box = (r) => ({ x: r.x, y: r.y, width: r.width, height: r.height });
+    const payload = { tabId: wt ? wt.id : null, visible, rect: rect ? box(rect) : null };
+    if (views) payload.views = views.map((x) => ({ tabId: x.tabId, rect: box(x.rect) }));
     const key = JSON.stringify(payload);
     if (key === this.sent) return;
     this.sent = key;
@@ -478,11 +533,188 @@ export class WebViewer {
     } catch { /* keep the previous one */ }
   }
 
+  // ---------- side-by-side pages (web_open slot) ----------
+  _ensureGrid() {
+    if (this.grid) {
+      this.viewer.select(this.grid.stageId);
+      return this.grid;
+    }
+    const g = { stageId: 'web-grid', cells: [], root: null, visible: false, frozen: false };
+    this.grid = g;
+    // a "เปิดดู" card in the chat, to bring this information back after the viewer is closed
+    if (!this.quiet && this.o.onGrid) this.o.onGrid(() => this.showGrid());
+    this.viewer.open({
+      id: g.stageId,
+      kind: 'web',
+      icon: 'web',
+      title: 'เปรียบเทียบเว็บ',
+      meta: '',
+      padded: false,
+      hideExt: true,
+      external: () => null,
+      mount: (body) => this._mountGrid(g, body),
+    });
+    return g;
+  }
+
+  _mountGrid(g, body) {
+    const root = h('div', 'wg');
+    body.append(root);
+    g.root = root;
+    this._gridRender(g);
+    const ro = new ResizeObserver(() => this.sync());
+    ro.observe(root);
+    return {
+      grid: g,
+      items: [],
+      external: () => null,
+      onShow: () => { g.visible = false; this.sync(); },
+      onHide: () => this._hideGrid(g),
+      escape: () => false,
+      // closing the viewer: swap the live pages for screenshots so they can shrink into the reactor
+      freeze: async () => {
+        g.frozen = true;
+        await Promise.all(g.cells.map((c) => this._snapshot(c)));
+        this._hideGrid(g);
+        for (const c of g.cells) this.api.invoke('web:pause', c.id).catch(() => {});
+      },
+      dispose: () => {
+        ro.disconnect();
+        g.frozen = true;
+        this._hideGrid(g);
+        // remember the set, so LAST REPLY can open it again
+        const urls = g.cells.map((c) => httpUrl(c.st.url)).filter(Boolean);
+        if (urls.length) { this.lastGrid = urls; this.lastGridAt = this.lastAt = Date.now(); }
+        for (const c of g.cells) {
+          this.tabs.delete(c.id);
+          this._setThinking(c.id, false);
+          this.api.invoke('web:close', c.id).catch(() => {});
+        }
+        g.cells = [];
+        g.root = null;
+        if (this.grid === g) this.grid = null;
+      },
+    };
+  }
+
+  _gridRender(g) {
+    if (!g.root) return;
+    g.root.replaceChildren(...g.cells.map((c) => c.el.root));
+    g.root.style.setProperty('--n', String(g.cells.length));
+  }
+
+  _addCell(tabId) {
+    if (this.tabs.has(tabId)) return;
+    const wt = { id: tabId, stageId: '', cell: true, st: { url: '', title: '', loading: true, progress: 0.05, jarvis: true }, question: '', speak: false, summary: null, panelHidden: false, el: null, shot: '', visible: false, frozen: false, answers: [] };
+    this.tabs.set(tabId, wt);
+    wt.el = this._cellEls(wt);
+    const g = this._ensureGrid();
+    wt.grid = g;
+    g.cells.push(wt);
+    this._renderState(wt);
+    this._gridRender(g);
+    this.sync();
+  }
+
+  _dropCell(wt) {
+    const g = wt.grid;
+    this.tabs.delete(wt.id);
+    this._setThinking(wt.id, false);
+    if (!g) return;
+    g.cells = g.cells.filter((c) => c !== wt);
+    if (!g.cells.length) {
+      this.viewer.close(g.stageId);
+      return;
+    }
+    this._gridRender(g);
+    this.sync();
+  }
+
+  /** One cell: a slim header (address + close) over the page placeholder. Same field names as a normal tab, so _renderState works for both. */
+  _cellEls(wt) {
+    const root = h('div', 'wg-cell wb-site');
+    const bar = h('div', 'wb-bar');
+    const lock = h('span', 'wb-lock');
+    const host = h('span', 'wb-host');
+    const rest = h('span', 'wb-rest');
+    const addrView = h('div', 'wb-addr-view');
+    addrView.append(lock, host, rest);
+    const addr = h('div', 'wb-addr');
+    addr.append(addrView);
+    const close = btn('x', 'ปิดช่องนี้');
+    close.addEventListener('click', () => this.api.invoke('web:close', wt.id).catch(() => {}));
+    bar.append(addr, close);
+    const prog = h('div', 'wb-prog');
+    const progBar = h('i');
+    prog.append(progBar);
+    const page = h('div', 'wb-page');
+    const shot = h('img', 'wb-shot');
+    shot.alt = '';
+    shot.hidden = true;
+    const skel = h('div', 'wb-skel');
+    for (let i = 0; i < 5; i++) skel.append(h('div', `sk-line${i === 0 ? ' w40' : i % 3 === 2 ? ' w70' : ''}`));
+    const over = h('div', 'wb-over');
+    over.hidden = true;
+    page.append(skel, shot, over);
+    root.append(bar, prog, page);
+    // controls a cell does not show stay detached; _renderState only sets their state
+    return { root, bar, back: btn('back', ''), fwd: btn('fwd', ''), reload: btn('reload', ''), addr, addrView, lock, host, rest, jchip: h('span'), prog, progBar, page, shot, skel, over, status: h('span') };
+  }
+
+  _hideGrid(g) {
+    g.visible = false;
+    if (this.currentGrid === g || !this.current) this._send(null, false);
+  }
+
+  _syncGrid(g) {
+    const cells = g.cells.filter((c) => c.el);
+    if (!cells.length || !g.root) {
+      this._send(null, false);
+      return;
+    }
+    this._layoutGridFoot(g);
+    const v = this.viewer;
+    let why = '';
+    if (!v.mode || !v.want || v.busy || !this.ready) why = 'transition';
+    else if (g.frozen) why = 'frozen';
+    else if (document.visibilityState !== 'visible') why = 'window hidden';
+    else if (!g.root.isConnected || g.root.closest('[hidden]')) why = 'detached';
+    else why = this._occluded();
+    if (why && window.__webDebug) console.log('[web] grid hidden:', why);
+    if (why) {
+      if (g.visible) {
+        g.visible = false;
+        // screenshots first, so going under an overlay isn't visible (never keep it waiting over 250 ms)
+        Promise.race([Promise.all(cells.map((c) => this._snapshot(c))), new Promise((r) => setTimeout(r, 250))]).finally(() => { if (!g.visible) this._send(null, false); });
+      } else this._send(null, false);
+      return;
+    }
+    g.visible = true;
+    const views = cells.filter((c) => !c.st.crashed).map((c) => ({ tabId: c.id, rect: c.el.page.getBoundingClientRect() }));
+    if (!views.length) {
+      this._send(null, false);
+      return;
+    }
+    this._send({ id: views[0].tabId }, true, views[0].rect, views);
+  }
+
+  /** Bottom band that keeps the mini reactor off the pages. */
+  _layoutGridFoot(g) {
+    const b = this.viewer.badge ? this.viewer.badge() : null;
+    const rr = g.root.getBoundingClientRect();
+    let fh = FOOT_MIN;
+    if (b && b.cx - b.r < rr.right && b.cx + b.r > rr.left) fh = Math.max(FOOT_MIN, Math.ceil(rr.bottom - (b.cy - b.r)) + 6);
+    fh = Math.min(fh, Math.max(FOOT_MIN, rr.height * 0.3));
+    g.root.style.setProperty('--foot', `${fh}px`);
+  }
+
   // ---------- main → renderer ----------
   _onTab(m) {
     if (!m || !m.tabId && m.type !== 'download') return;
     if (m.type === 'opened') {
-      if (m.initiator === 'page') this._ensureTab(m.tabId, { speak: false });
+      // a popup, or a page Claude's web tools opened: shown here; the page's address arrives with its first state
+      if (m.initiator === 'agent' && m.grid) { this._addCell(m.tabId); return; }
+      if (m.initiator === 'page' || m.initiator === 'agent') this._ensureTab(m.tabId, { speak: false, jarvis: m.initiator === 'agent' });
       return;
     }
     if (m.type === 'download') {
@@ -491,7 +723,8 @@ export class WebViewer {
     }
     const wt = this.tabs.get(m.tabId);
     if (m.type === 'closed') {
-      if (wt) this.viewer.close(wt.stageId);
+      if (wt && wt.cell) this._dropCell(wt);
+      else if (wt) this.viewer.close(wt.stageId);
       return;
     }
     if (!wt) return;
@@ -505,7 +738,7 @@ export class WebViewer {
         this._renderAnswers(wt);
       }
       if (was.url !== m.url || was.title !== m.title || was.favicon !== m.favicon) {
-        this.viewer.update(wt.stageId, { title: m.title || splitAddress(m.url).host || 'เว็บ' });
+        if (!wt.cell) this.viewer.update(wt.stageId, { title: m.title || splitAddress(m.url).host || 'เว็บ' });
         if (wt.el && wt.el.src) {
           const n = this._source(wt, wt.summary && wt.summary.source);
           wt.el.src.replaceWith(n);
@@ -524,6 +757,11 @@ export class WebViewer {
   }
 
   _key(wt, key) {
+    if (wt.cell) {
+      if (key === 'close-tab') this.api.invoke('web:close', wt.id).catch(() => {});
+      else if (key === 'next-tab' || key === 'prev-tab') this.viewer.select(key === 'next-tab' ? 1 : -1);
+      return;
+    }
     switch (key) {
       case 'address': this.editAddress(wt); break;
       case 'find': this.openFind(wt); break;
@@ -650,8 +888,32 @@ export class WebViewer {
     }
   }
 
+  /** Open the pages of a closed set again, side by side. */
+  async reopenGrid(urls) {
+    this.quiet = true; // no second chat card for a set that is only coming back
+    for (const url of urls.slice(0, 4)) {
+      const r = await this.api.invoke('web:open', { url, initiator: 'jarvis', grid: true }).catch((err) => ({ ok: false, error: err.message }));
+      if (!r || !r.ok) this.o.notice(`เปิดหน้าเว็บไม่ได้${r && r.error ? ` — ${r.error}` : ''}`, 'warn');
+    }
+    setTimeout(() => { this.quiet = false; }, 1500);
+  }
+
+  /** The chat card's button: show the set again (still open → bring it up; closed → open the same pages again). */
+  showGrid() {
+    if (this.grid) {
+      this.viewer.select(this.grid.stageId);
+      if (this.viewer.showViewer) this.viewer.showViewer();
+    } else if (this.lastGrid) this.reopenGrid(this.lastGrid);
+    else this.o.notice('ไม่มีข้อมูลที่เปิดไว้ก่อนหน้านี้ครับ', 'info');
+  }
+
   /** LAST REPLY: "เปิดหน้าเว็บอีกครั้ง" + the TL;DR. Called by the Result Viewer when the viewer closes. */
   offerReopen() {
+    if (this.lastGrid && this.lastGridAt >= this.lastAt) {
+      const urls = this.lastGrid;
+      this.o.home.cards.setReplyReopen(() => this.reopenGrid(urls), `เปิดข้อมูลทั้ง ${urls.length} เว็บอีกครั้ง`);
+      return true;
+    }
     const l = this.last;
     if (!l) return false;
     this.o.home.cards.setReplyReopen(() => this.open(l.url, { initiator: 'jarvis', speak: false }), 'เปิดหน้าเว็บอีกครั้ง');
@@ -679,11 +941,12 @@ export class WebViewer {
     let text = '';
     if (m.kind === 'permission') text = `${m.origin.replace(/^https?:\/\//, '')} ขอใช้${m.what}`;
     else if (m.kind === 'external') text = `หน้าเว็บขอเปิดโปรแกรมภายนอก: ${m.url}`;
+    else if (m.kind === 'action') text = `JARVIS จะ${String(m.text || 'กดปุ่มนี้')}${m.host ? ` บน ${m.host}` : ''} — ยืนยันไหมครับ?`;
     else return;
     const remember = m.kind === 'permission';
     this.confirm(text, {
-      yes: m.kind === 'external' ? 'เปิด' : 'อนุญาต',
-      no: m.kind === 'external' ? 'ยกเลิก' : 'ไม่อนุญาต',
+      yes: m.kind === 'external' ? 'เปิด' : m.kind === 'action' ? 'ยืนยัน' : 'อนุญาต',
+      no: m.kind === 'external' || m.kind === 'action' ? 'ยกเลิก' : 'ไม่อนุญาต',
       remember,
       id: m.id,
     }).then((r) => this.api.invoke('web:prompt-respond', { id: m.id, allow: r.allow, remember: r.remember }).catch(() => {}));
@@ -1033,8 +1296,37 @@ export class WebViewer {
       case 'external': this.openExternal(wt); return true;
       case 'more': this.summarize(wt, 'continue', { speak: true }); return true;
       case 'click': this.clickLink(wt, cmd.text); return true;
+      case 'type':
+      case 'select':
+      case 'press':
+      case 'fields': this.actOnPage(wt, cmd); return true;
       default: return false;
     }
+  }
+
+  /**
+   * "กรอก … ในช่อง …" / "เลือก … ในช่อง …" / "กดปุ่ม …" / "ดูช่อง": look at the page, find the control by
+   * its label, ask main to do it. Main refuses secret fields and asks the user before risky buttons.
+   */
+  async actOnPage(wt, cmd) {
+    const say = (t) => this.o.speak(t);
+    const obs = await this.api.invoke('web:observe', { tabId: wt.id }).catch((err) => ({ ok: false, error: err.message }));
+    if (!obs || !obs.ok) return say((obs && obs.error) || 'อ่านหน้านี้ไม่ได้ครับ');
+    if (cmd.op === 'fields') {
+      const f = obs.controls.filter((c) => (c.kind === 'input' || c.kind === 'select') && !c.disabled);
+      if (!f.length) return say('หน้านี้ไม่มีช่องให้กรอกครับ');
+      const names = f.slice(0, 6).map((c) => (c.secret ? `${c.label} (คุณกรอกเอง)` : c.label)).join(' ');
+      return say(`มี ${f.length} ช่อง ได้แก่ ${names}${f.length > 6 ? ' และอื่น ๆ' : ''}`);
+    }
+    const kinds = cmd.op === 'type' ? ['input'] : cmd.op === 'select' ? ['select'] : ['button', 'link', 'checkbox', 'radio'];
+    const { hit, others } = matchControl(obs.controls, cmd.field, kinds);
+    if (!hit) return say(`ไม่เจอ ${cmd.field} ในหน้านี้ครับ ลองพูดว่า ดูช่อง เพื่อให้ผมอ่านรายการให้`);
+    if (others.length) return say(`มีหลายอันที่ใกล้เคียง เช่น ${[hit, ...others].slice(0, 3).map((c) => c.label).join(' กับ ')} ช่วยบอกชื่อให้ชัดขึ้นอีกนิดครับ`);
+    const op = cmd.op === 'press' ? 'click' : cmd.op;
+    const r = await this.api.invoke('web:act', { tabId: wt.id, op, ref: hit.ref, text: cmd.text || '', option: cmd.option || '' }).catch((err) => ({ ok: false, error: err.message }));
+    if (!r || !r.ok) return say((r && r.error) || 'ทำไม่สำเร็จครับ');
+    if (op === 'type') say(`กรอก ${hit.label} แล้วครับ`);
+    else if (op === 'select') say(`เลือก ${r.chosen || cmd.option} แล้วครับ`);
   }
 
   /** "คลิกลิงก์ <text>": links only; anything else needs an on-screen click. */

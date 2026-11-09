@@ -45,6 +45,6 @@ A running app does not pick up changes until it is restarted.
 - Keep modules pure where possible (no DOM / no Electron) so `node --test` can cover them;
   ES modules under `renderer/` are imported from tests with `await import(...)`.
 - Security matters here: renderer input is untrusted, never interpolate user/voice text into
-  shell commands, never persist `bypassPermissions`, never auto-approve writes to `.git`,
+  shell commands, `bypassPermissions` is the default mode by the owner's choice (the guard hook still applies), never auto-approve writes to `.git`,
   `.claude` or `.jarvis`.
 - Windows first: paths with `path`, spawn with `windowsHide: true`, kill trees with `taskkill /T`.

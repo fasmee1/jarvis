@@ -207,7 +207,7 @@ export function playCalmIntro({ home, sfx, overlay, ready, greetIn, chimeOnly })
   const readout = document.querySelector('#core-wrap .core-readout');
   const allBtn = document.querySelector('.dock-all-btn');
   const chrome = [
-    ['#hamburger', '#btn-hud-sound', '#btn-handsfree', '.model-pick', '.caption', '.corner-brk', '#proj-home', '#proj-chip'].flatMap((s) => [...document.querySelectorAll(s)]),
+    ['#hamburger', '#btn-hud-sound', '#btn-hud-search', '#btn-handsfree', '.model-pick', '.caption', '.corner-brk', '#proj-home', '#proj-chip'].flatMap((s) => [...document.querySelectorAll(s)]),
     [readout],
     [allBtn],
   ].map((g) => g.filter(Boolean));

@@ -86,3 +86,15 @@ test('a never-run folder lists the commands every known folder shares', () => {
   assert.ok(names.includes('code-review') && names.includes('simplify'));
   assert.ok(!names.includes('only-in-a') && !names.includes('only-in-b'));
 });
+
+test('web and Google rules are sent on demand, not in the system prompt', () => {
+  const { buildSystemPrompt, rulesFor, WEB_RULES_PROMPT, GOOGLE_RULES_PROMPT } = require('../lib/prompt');
+  const p = buildSystemPrompt();
+  assert.ok(!p.includes('web_plan หนึ่งครั้ง'));
+  assert.ok(WEB_RULES_PROMPT.includes('web_plan หนึ่งครั้ง'));
+  assert.ok(GOOGLE_RULES_PROMPT.includes('google_calendar_list'));
+  assert.deepStrictEqual(rulesFor('หาเที่ยวบินหาดใหญ่'), { web: true, google: false });
+  assert.deepStrictEqual(rulesFor('ดูอีเมลหน่อย'), { web: false, google: true });
+  assert.deepStrictEqual(rulesFor('สวัสดี'), { web: false, google: false });
+  assert.ok(p.length < 12000);
+});

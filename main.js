@@ -1,5 +1,5 @@
 'use strict';
-const { app, BrowserWindow, ipcMain, dialog, shell, session: eSession, globalShortcut, protocol, net, powerMonitor, Tray, Menu, nativeImage, screen, desktopCapturer, Notification } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, safeStorage, session: eSession, globalShortcut, protocol, net, powerMonitor, Tray, Menu, nativeImage, screen, desktopCapturer, Notification } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
@@ -48,6 +48,12 @@ const { WebPermissions } = require('./lib/web/permissions');
 const { resolveSite } = require('./lib/web/web-utils');
 const { Summarizer } = require('./lib/web/summarize');
 const { PageReader } = require('./lib/web/page-reader');
+const { WebAgent, WebRouter } = require('./lib/web/agent-tools');
+const { ChromeBrowser } = require('./lib/web/chrome-browser');
+const { isGoogleSignedIn, signInUrl } = require('./lib/web/google-auth');
+const { GoogleAuth } = require('./lib/google/oauth');
+const { GoogleApi } = require('./lib/google/api');
+const { TokenStore } = require('./lib/google/token-store');
 const { PdfReader } = require('./lib/web/pdf');
 const { MapsKey } = require('./lib/maps-key');
 const { Sketchfab } = require('./lib/model3d/sketchfab');
@@ -148,6 +154,12 @@ async function confirmUpload(file) {
 let tray = null;
 let web = null; // Web Viewer browser (WebContentsViews in the main window)
 let reader = null; // Web Viewer page reader (extraction + summaries)
+let googleAuth = null; // Google sign-in (OAuth in the user's normal browser) + token store
+let googleApi = null; // Calendar / Gmail / Drive behind Claude's google_* tools
+const googleToolsCall = (req) => (googleApi ? googleApi.handle(req) : Promise.resolve({ ok: false, error: 'ระบบเชื่อมต่อ Google ยังไม่พร้อมใช้งาน' }));
+let webAgent = null; // what Claude's web tools do: the JARVIS browser or real Chrome (created once the browser exists)
+let chrome = null; // real Chrome with its own profile, for tasks that need an account
+const webToolsCall = (req) => (webAgent ? webAgent.handle(req) : Promise.resolve({ ok: false, error: 'เบราว์เซอร์ของ JARVIS ยังไม่พร้อมใช้งาน' }));
 let orb = null; // Floating Orb (shown while the main window is minimized)
 let approvalWin = null; // permission popup in the middle of the desktop (while the main window is minimized)
 let usage = null; // real Claude Code usage: limits + token counts (lib/usage)
@@ -460,6 +472,24 @@ function registerIpc() {
     const r = await dialog.showOpenDialog(win, { title: 'เพิ่มโฟลเดอร์ที่ Claude เข้าถึงได้ (--add-dir)', properties: ['openDirectory'] });
     return r.canceled ? null : r.filePaths[0];
   });
+
+  // ---- Google (Calendar / Gmail / Drive): the user's own account, approved in their normal browser ----
+  handle('google:status', () => googleAuth.status());
+  // the client file downloaded from Google Cloud (the path comes from this dialog only, never from the page)
+  handle('google:import-client', async () => {
+    const r = await dialog.showOpenDialog(win, { title: 'เลือกไฟล์รหัสแอปที่ดาวน์โหลดจาก Google Cloud (client_secret_….json)', properties: ['openFile'], filters: [{ name: 'JSON', extensions: ['json'] }] });
+    if (r.canceled) return { ok: false, canceled: true };
+    try {
+      const file = r.filePaths[0];
+      if (fs.statSync(file).size > 64 * 1024) return { ok: false, error: 'ไฟล์ใหญ่เกินไป ไม่น่าใช่ไฟล์รหัสแอปจาก Google' };
+      const res = googleAuth.setClient(JSON.parse(fs.readFileSync(file, 'utf8')));
+      return res.ok ? { ...googleAuth.status(), ok: true } : res;
+    } catch (err) {
+      return { ok: false, error: `อ่านไฟล์ไม่ได้: ${err.message}` };
+    }
+  });
+  handle('google:connect', () => googleAuth.connect()); // waits (up to 3 min) for the user to approve in the browser
+  handle('google:disconnect', () => googleAuth.disconnect());
 
   handle('mcp:choose-config', async () => {
     const r = await dialog.showOpenDialog(win, { title: 'เลือกไฟล์ MCP config (.json)', properties: ['openFile'], filters: [{ name: 'JSON', extensions: ['json'] }] });
@@ -839,7 +869,9 @@ function registerIpc() {
   handle('web:open', async (p) => {
     v.obj(p);
     const question = v.str(p.question ?? '', 500, 'question');
-    const r = await web.open({ url: v.str(p.url, 4000, 'url'), initiator: v.oneOf(p.initiator ?? 'user', ['user', 'jarvis'], 'initiator') });
+    // grid: one of several pages shown side by side (opened like Claude's own pages)
+    const grid = p.grid === true;
+    const r = await web.open({ url: v.str(p.url, 4000, 'url'), initiator: grid ? 'agent' : v.oneOf(p.initiator ?? 'user', ['user', 'jarvis'], 'initiator'), grid });
     if (r.ok && question) reader.setQuestion(r.tabId, question);
     return r;
   });
@@ -868,6 +900,30 @@ function registerIpc() {
     v.obj(p);
     return reader.clickLink(tabId(p.tabId), v.str(p.text, 200, 'text'), p.confirmed === true).catch((err) => ({ ok: false, error: err.message }));
   });
+  // signed in to Google in the JARVIS browser? (cookie names only; nothing else is read)
+  // payload { next }: the search page to continue to after signing in; the answer carries the sign-in page for it
+  handle('web:google-status', async (p) => {
+    const url = signInUrl(p && typeof p === 'object' ? v.str(p.next ?? '', 2000, 'next') : '');
+    try {
+      return { ok: true, signedIn: isGoogleSignedIn(await web.session.cookies.get({ url: 'https://www.google.com' })), signInUrl: url };
+    } catch {
+      return { ok: false, signedIn: true, signInUrl: url }; // can't tell: don't nag
+    }
+  });
+  handle('web:observe', (p) => {
+    v.obj(p);
+    return reader.observe(tabId(p.tabId));
+  });
+  // type / select / click on one numbered control; secret fields and risky buttons are checked in main
+  handle('web:act', (p) => {
+    v.obj(p);
+    return reader.act(tabId(p.tabId), {
+      op: v.oneOf(p.op, ['type', 'select', 'click'], 'op'),
+      ref: v.str(p.ref, 12, 'ref'),
+      text: v.str(p.text ?? '', 2000, 'text'),
+      option: v.str(p.option ?? '', 200, 'option'),
+    });
+  });
   handle('web:resolve', (p) => resolveSite(v.str(p, 300, 'name')));
   handle('web:bounds', (p) => {
     v.obj(p);
@@ -877,7 +933,19 @@ function registerIpc() {
       rect = {};
       for (const k of ['x', 'y', 'width', 'height']) rect[k] = v.num(p.rect[k], `rect.${k}`, { min: -10000, max: 20000 });
     }
-    web.setBounds({ tabId: p.tabId == null ? null : tabId(p.tabId), rect, visible: v.bool(p.visible, 'visible') });
+    // several pages side by side (the grid): one rect per tab
+    let views;
+    if (p.views != null) {
+      if (!Array.isArray(p.views) || p.views.length > 6) throw new Error('views must be a list of at most 6');
+      views = p.views.map((it) => {
+        v.obj(it, 'view');
+        v.obj(it.rect, 'view.rect');
+        const r = {};
+        for (const k of ['x', 'y', 'width', 'height']) r[k] = v.num(it.rect[k], `view.rect.${k}`, { min: -10000, max: 20000 });
+        return { tabId: tabId(it.tabId), rect: r };
+      });
+    }
+    web.setBounds({ tabId: p.tabId == null ? null : tabId(p.tabId), rect, visible: v.bool(p.visible, 'visible'), views });
     return { ok: true };
   });
   handle('web:nav', (p) => {
@@ -1289,7 +1357,7 @@ function approvalFeed(channel, p) {
   approvalWin.update(r ? approvalPayload(r, openApprovals.length - 1) : null, mainHidden());
 }
 
-const SCREEN_MAX_W = 1600; // enough to read text on screen, small enough for the model
+const SCREEN_MAX_W = 1280; // enough to read text on screen, small enough for the model
 
 function ownWindows() {
   return [win, orb && orb.alive() ? orb.win : null].filter((w) => w && !w.isDestroyed() && w.isVisible());
@@ -1305,7 +1373,7 @@ function packImage(img) {
   const big = size.width > SCREEN_MAX_W ? img.resize({ width: SCREEN_MAX_W }) : img;
   const small = img.resize({ width: THUMB_W, height: THUMB_H, quality: 'good' });
   return {
-    dataUrl: 'data:image/jpeg;base64,' + big.toJPEG(80).toString('base64'),
+    dataUrl: 'data:image/jpeg;base64,' + big.toJPEG(72).toString('base64'),
     thumb: grayThumb(small.toBitmap()),
   };
 }
@@ -1535,6 +1603,8 @@ app.whenReady().then(async () => {
     onRateLimit: (info) => usage && usage.onRateLimit(info),
     onTurnEnd: () => usage && setTimeout(() => usage.refresh(), 1500), // the transcript line lands just after the result
     trash: (p) => shell.trashItem(p), // undo moves files Claude created to the Recycle Bin
+    webTools: webToolsCall,
+    googleTools: googleToolsCall,
   });
   await core.init();
   projects = new ProjectManager({
@@ -1566,6 +1636,8 @@ app.whenReady().then(async () => {
       onRateLimit: (info) => usage && usage.onRateLimit(info),
       onTurnEnd: () => usage && setTimeout(() => usage.refresh(), 1500),
       trash: (p) => shell.trashItem(p),
+      webTools: webToolsCall,
+      googleTools: googleToolsCall,
     }),
   });
   projects.restore(); // background projects of the last run come back idle; their conversations resume on the next task
@@ -1605,7 +1677,34 @@ app.whenReady().then(async () => {
     summarizer: new Summarizer({ getSettings: () => settings.get(), tempDir: path.join(app.getPath('temp'), 'mee-jarvis') }),
     send,
     log: web.o.log,
+    rules: () => ({ moneyOnly: settings.get().webAskMoneyOnly }),
+    autoSummary: () => settings.get().webAutoSummary,
+    show: true,
   });
+  chrome = new ChromeBrowser({
+    profile: path.join(userData, 'chrome-profile'),
+    checkPublicUrl: (u) => webReader.checkUrl(u),
+    // Chrome is what the user watches now: step aside (the Floating Orb, mic and speech keep running)
+    onShow: () => {
+      if (!win || win.isDestroyed() || win.isMinimized()) return;
+      if (win.isFullScreen()) win.setFullScreen(false);
+      win.minimize();
+    },
+    // a window of its own: the user is looking at Chrome, not at the panel in the HUD. No answer = no.
+    prompt: async (p) => {
+      const pick = dialog.showMessageBox({ type: 'question', title: 'JARVIS', message: `JARVIS จะ${String(p.text || 'กดปุ่มนี้')}${p.host ? ` บน ${p.host}` : ''}`, buttons: ['ยกเลิก', 'ยืนยัน'], defaultId: 0, cancelId: 0 });
+      const r = await Promise.race([pick, new Promise((done) => setTimeout(() => done({ response: 0 }), 120000))]);
+      return { allow: r.response === 1 };
+    },
+  });
+  const chromeReader = new PageReader({ browser: chrome, send: () => {}, rules: () => ({ moneyOnly: settings.get().webAskMoneyOnly }), show: true });
+  webAgent = new WebRouter({ web: new WebAgent({ browser: web, reader }), chrome: new WebAgent({ browser: chrome, reader: chromeReader }) });
+  googleAuth = new GoogleAuth({
+    store: new TokenStore({ dir: userData, safeStorage }),
+    // the system browser, where Google lets the user sign in; only the URL built by GoogleAuth is ever opened
+    openExternal: (url) => (url.startsWith('https://accounts.google.com/') ? shell.openExternal(url) : Promise.reject(new Error('url ไม่ถูกต้อง'))),
+  });
+  googleApi = new GoogleApi({ auth: googleAuth });
 
   orb = new OrbWindow({
     settings,
@@ -1640,6 +1739,7 @@ app.whenReady().then(async () => {
 // the popup's close button only hides it: let a real quit through
 app.on('before-quit', () => { if (approvalWin) approvalWin.quitting = true; });
 app.on('will-quit', () => {
+  if (chrome) chrome.stop().catch(() => {});
   globalShortcut.unregisterAll();
   stopPttHook();
   screenWatch.stop('quit', { silent: true });

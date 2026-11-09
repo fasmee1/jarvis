@@ -288,6 +288,7 @@
   </button>
   <button id="proj-chip" class="proj-chip" type="button" title="งานเบื้องหลัง — เปิดหน้าต่าง PROJECTS" hidden><span class="proj-chip-dot" aria-hidden="true"></span><span id="proj-chip-text"></span></button>
   <button id="btn-hud-sound" class="hud-sound-btn" type="button" aria-label="เปิด/ปิดเสียง HUD" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="snd-on" d="M11 5 6 9H2v6h4l5 4z M15.5 8.5a5 5 0 0 1 0 7 M19 5a10 10 0 0 1 0 14"/><path class="snd-off" d="M11 5 6 9H2v6h4l5 4z M22 9l-6 6 M16 9l6 6"/></svg></button>
+  <button id="btn-hud-search" class="hud-sound-btn hud-search-btn" type="button" aria-label="ค้นหาเว็บ" title="ค้นหาเว็บ (Ctrl+K)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14z M21 21l-4.35-4.35"/></svg></button>
   <button id="btn-handsfree" class="hf-btn" type="button" aria-label="Hands-free · พูด “จาร์วิส” เพื่อเรียก" aria-pressed="false" title="Hands-free · พูด 'จาร์วิส' เพื่อเรียก (Ctrl+Shift+H)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4 M8 7v10 M12 4v16 M16 7v10 M20 10v4"/></svg><span class="hf-dot" aria-hidden="true"></span></button>
   <label class="model-pick" title="โมเดลของ Claude — เปลี่ยนแล้วบทสนทนาเดิมยังอยู่ (หรือพูดว่า &quot;เปลี่ยนโมเดลเป็น sonnet&quot;)">
     <span class="mono">MODEL</span>
@@ -653,6 +654,7 @@
         <button data-stab="handsfree" class="tab">Hands-free</button>
         <button data-stab="display" class="tab">การแสดงผล</button>
         <button data-stab="web" class="tab">เว็บ</button>
+        <button data-stab="google" class="tab">Google</button>
         <button data-stab="memory" class="tab">ความจำ</button>
         <button data-stab="video" class="tab">วิดีโอ</button>
       </div>
@@ -843,6 +845,17 @@
         <label>ที่อยู่ ffmpeg ที่มีอยู่แล้ว (เว้นว่าง = ใช้ตัวที่ JARVIS ติดตั้ง หรือที่หาเจอในเครื่อง)<input id="s-ffmpegPath" type="text" placeholder="C:\ffmpeg\bin\ffmpeg.exe หรือโฟลเดอร์ bin"></label>
         <p class="dim">ต้องมี ffprobe.exe อยู่ในโฟลเดอร์เดียวกับ ffmpeg.exe</p>
       </div>
+      <div class="stab" id="stab-google" hidden>
+        <p>เชื่อมบัญชี Google ของคุณแบบที่ Google อนุญาต เพื่อให้ JARVIS ดูและเพิ่มนัด อ่านและค้นอีเมล และค้นชื่อไฟล์ในไดรฟ์ให้ ทำได้เมื่อคุณสั่ง คุณกดอนุญาตในเบราว์เซอร์ปกติ JARVIS ไม่เห็นรหัสผ่านของคุณ</p>
+        <p id="s-google-status" class="mono"></p>
+        <div class="row">
+          <button id="s-google-client" class="btn small">1. เลือกไฟล์รหัสแอปจาก Google Cloud</button>
+          <button id="s-google-connect" class="btn small primary">2. เชื่อมต่อ Google</button>
+          <button id="s-google-disconnect" class="btn small danger">ตัดการเชื่อมต่อ</button>
+        </div>
+        <p class="dim">สิทธิ์ที่ขอ: ปฏิทิน (ดู/เพิ่มนัด) · อีเมล (อ่านอย่างเดียว ส่งหรือลบไม่ได้) · ไดรฟ์ (ดูชื่อไฟล์และลิงก์) · เพิ่มนัดทุกครั้งต้องกดอนุมัติบนจอ</p>
+        <p class="dim">กุญแจเก็บในเครื่องนี้แบบเข้ารหัสด้วย Windows · ถอนสิทธิ์ได้ทุกเมื่อที่ปุ่มตัดการเชื่อมต่อ หรือที่ myaccount.google.com/permissions · โหมดทดสอบของ Google ให้อยู่ 7 วัน แล้วต้องกดเชื่อมต่อใหม่</p>
+      </div>
       <div class="stab" id="stab-web" hidden>
         <p>หน้าเว็บที่ JARVIS เปิดใช้ข้อมูลแยกจากแอป (คุกกี้ การล็อกอิน แคช) และเก็บไว้ระหว่างการเปิดแอปแต่ละครั้ง</p>
         <div class="row"><button id="s-web-clear" class="btn danger">ล้างข้อมูลเว็บ</button><span id="s-web-clear-status" class="dim"></span></div>
@@ -959,6 +972,17 @@
         <button id="ve-run-cancel" class="btn ghost" type="button">ยกเลิก</button>
       </div>
     </div>
+  </div>
+
+  <div id="web-search" class="modal" hidden>
+    <form id="web-search-form" class="modal-card cut" role="search" aria-label="ค้นหาเว็บ">
+      <div class="approval-title">ค้นหาด้วย JARVIS</div>
+      <input id="web-search-input" class="web-search-input" type="search" maxlength="300" autocomplete="off" placeholder="พิมพ์สิ่งที่อยากรู้ หรือที่อยู่เว็บ" aria-label="คำค้นหา">
+      <div class="approval-actions">
+        <button class="btn" type="submit">ค้นหา</button>
+        <button id="web-search-cancel" class="btn ghost" type="button">ยกเลิก</button>
+      </div>
+    </form>
   </div>
 
   <div id="folder-pick" class="modal" hidden>

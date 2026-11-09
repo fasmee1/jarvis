@@ -82,8 +82,9 @@ function roomIR(c, seconds = 2.5) {
 }
 
 // Rising pentatonic scale from E5, one note per card in deploy order.
+// Kept in a warm, low-mid range (A4 up to ~E5) so it never gets shrill.
 const PENT = [0, 2, 4, 7, 9, 12, 14, 16, 19];
-const panelHz = (i) => hz(76 + PENT[((i % PENT.length) + PENT.length) % PENT.length]);
+const panelHz = (i) => hz(64 + (PENT[((i % PENT.length) + PENT.length) % PENT.length] % 12));
 
 class Sfx {
   constructor() {
@@ -481,14 +482,14 @@ class Sfx {
   panelOpen(i = 0, pan = 0, { group = 'boot', blipAt = 0.05 } = {}) {
     const c = this._ready(group);
     if (!c) return;
-    const v = this._voice(c, { len: blipAt + 0.2, pan, group, wet: 0.25 });
+    const v = this._voice(c, { len: blipAt + 0.35, pan, group, wet: 0.25 });
     this._blip(v, i, v.t + blipAt);
   }
 
   _blip(v, i, at) {
     const f = panelHz(i);
-    this._tone(v, { freq: f, at, a: 0.005, d: 0.12, peak: 0.05 });
-    this._tone(v, { freq: f * 2, at, a: 0.005, d: 0.05, peak: 0.01 });
+    this._tone(v, { freq: f, at, a: 0.03, d: 0.22, peak: 0.04 });
+    this._tone(v, { freq: f / 2, at, a: 0.03, d: 0.18, peak: 0.02 });
   }
 
   /** The panelOpen blip on its own (card reopen). */
@@ -596,7 +597,7 @@ class Sfx {
     const c = this._ready('ui');
     if (!c || this.reduced) return;
     const v = this._voice(c, { len: dur + 0.1, pan, wet: 0.25 });
-    this._whoosh(v, { dur, from: 3200, to: 400, q: 1.4, peak: 0.1, top: 0.35 });
+    this._whoosh(v, { dur, from: 1100, to: 220, q: 0.7, peak: 0.05, top: 0.4 });
     if (v.pan) v.pan.pan.linearRampToValueAtTime(0, v.t + dur);
   }
 
@@ -605,8 +606,8 @@ class Sfx {
     const c = this._ready('ui');
     if (!c) return;
     const v = this._voice(c, { len: 0.5, wet: 0.35 });
-    this._tone(v, { freq: 196, to: 98, glide: 0.15, a: 0.004, d: 0.22, peak: 0.16 });
-    this._tone(v, { freq: 1760, at: v.t + 0.02, a: 0.01, d: 0.4, peak: 0.015 });
+    this._tone(v, { freq: 196, to: 98, glide: 0.15, a: 0.012, d: 0.25, peak: 0.12 });
+    this._tone(v, { freq: 523, at: v.t + 0.02, a: 0.02, d: 0.35, peak: 0.01 });
   }
 
   /** Card reopen: the dock whoosh reversed, rising out toward the card. */
@@ -614,7 +615,7 @@ class Sfx {
     const c = this._ready('ui');
     if (!c || this.reduced) return;
     const v = this._voice(c, { len: dur + 0.1, wet: 0.25 });
-    this._whoosh(v, { dur, from: 400, to: 3200, q: 1.4, peak: 0.09, top: 0.8 });
+    this._whoosh(v, { dur, from: 220, to: 1100, q: 0.7, peak: 0.045, top: 0.8 });
     if (v.pan) v.pan.pan.linearRampToValueAtTime(clamp(pan, -1, 1), v.t + dur);
   }
 

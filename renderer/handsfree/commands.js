@@ -7,6 +7,8 @@
 // dropped and a silenced consonant (X์) is removed, then card names are
 // compared with a small edit distance.
 
+import { parseActCommand } from './web-act.js';
+
 const TONES = /[่-๋]/; // ่ ้ ๊ ๋
 const THANTHAKHAT = '์'; // ์ (the letter before it is silent)
 
@@ -278,11 +280,41 @@ function webCommand(t, raw) {
   for (const [k, op] of WEB_OPS) if (WEB[k].test(t)) return { action: 'viewer', op };
   const m = CLICK.exec(raw);
   if (m && (m[1] || m[2])) return { action: 'viewer', op: 'click', text: (m[1] || m[2]).trim().slice(0, 200) };
+  const act = parseActCommand(raw);
+  if (act) return { action: 'viewer', ...act };
   return null;
 }
 
 // "เปิดเว็บ pantip", "ไปที่ github.com", "open github" (anywhere; unknown names go to Claude)
 const OPEN_SITE = /^(?:เปิดเว็บไซต์|เปิดเว็บ|เปิดหน้าเว็บ|เข้าเว็บ|ไปเว็บ|ไปที่เว็บ|ไปที่|open\s+(?:the\s+)?(?:website\s+)?|go\s+to\s+)\s*([\p{L}\p{N}][\p{L}\p{N}\p{M}.\-/:]*?)\s*(?:ครับ|ค่ะ|คะ|หน่อย|ให้หน่อย|นะ|please)*[.!]?$/iu;
+
+// "ค้นหาในกูเกิล ราคาทอง", "ค้นเว็บ ราคาทอง", "หาราคาทองในเน็ต", "กูเกิลหา ราคาทอง", "search google for gold price".
+// A plain "ค้นหา …" stays with Claude: it may mean files or code, not the web.
+const SEARCH_END = '\\s*(?:ครับ|ค่ะ|คะ|หน่อย|ให้หน่อย|นะ|please)*[.!]?$';
+const GOOGLE = '(?:กูเกิ้?ล|google)';
+const NET = '(?:เน็ต|อินเท?อร์เน็ต|เว็บ)';
+const ABOUT = '(?:ว่า|เรื่อง|คำว่า)?';
+const WEB_SEARCH = [
+  new RegExp(`^(?:ค้นหา|ค้น|หา)\\s*(?:(?:ใน|จาก|ด้วย|บน)\\s*)?${GOOGLE}\\s*${ABOUT}\\s*(.+?)${SEARCH_END}`, 'iu'),
+  new RegExp(`^(?:(?:ค้นหา|ค้น|หา)\\s*(?:ใน|จาก|บน)\\s*${NET}|ค้นเว็บ(?!ไซต์))\\s*${ABOUT}\\s*(.+?)${SEARCH_END}`, 'iu'),
+  new RegExp(`^(?:ค้นหา|ค้น|หา)\\s*(.+?)\\s*(?:ใน|จาก|ด้วย|บน)\\s*(?:${GOOGLE}|${NET})${SEARCH_END}`, 'iu'),
+  new RegExp(`^${GOOGLE}\\s*(?:ค้นหา|ค้น|หา)\\s*${ABOUT}\\s*(.+?)${SEARCH_END}`, 'iu'),
+  /^search\s+(?:on\s+)?(?:google|the\s+web)\s+(?:for\s+)?(.+?)[.!]?$/i,
+  /^search\s+(?:for\s+)?(.+?)\s+on\s+(?:google|the\s+web)[.!]?$/i,
+];
+
+function webSearchCommand(raw) {
+  for (const re of WEB_SEARCH) {
+    const m = re.exec(raw);
+    if (m && m[1].trim()) return { action: 'web-search', query: m[1].trim().slice(0, 300), text: raw };
+  }
+  return null;
+}
+
+/** The Google results page for a search. */
+export function googleSearchUrl(query) {
+  return `https://www.google.com/search?q=${encodeURIComponent(String(query || '').trim())}`;
+}
 
 function viewerCommand(t, ctx) {
   const v = (op, n) => ({ action: 'viewer', op, ...(n != null ? { n } : {}) });
@@ -428,7 +460,7 @@ export function parseCommand(transcript, ctx = {}) {
   }
   const site = OPEN_SITE.exec(raw);
   if (site) return { action: 'open-site', name: site[1].trim(), text: raw };
-  return null;
+  return webSearchCommand(raw);
 }
 
 /** Common whisper hallucinations on silence / noise — treated as "nothing said". */

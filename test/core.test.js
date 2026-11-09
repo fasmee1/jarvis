@@ -16,16 +16,20 @@ const { ClaudeSession } = require('../lib/claude/session');
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'jarvis-core-'));
 
-test('bypassPermissions needs the typed confirmation and is never persisted', () => {
+test('bypassPermissions is the default and persists; an explicit choice sticks', () => {
   const dir = tmp();
   const s = new SettingsStore(dir);
-  assert.strictEqual(s.update({ permissionMode: 'bypassPermissions' }).ok, false);
-  assert.strictEqual(s.setPermissionMode('bypassPermissions', 'yes').ok, false);
-  assert.strictEqual(s.setPermissionMode('bypassPermissions', 'ยืนยัน').ok, true);
   assert.strictEqual(s.get().permissionMode, 'bypassPermissions');
+  assert.strictEqual(s.setPermissionMode('default').ok, true);
   const saved = JSON.parse(fs.readFileSync(path.join(dir, 'settings.json'), 'utf8'));
   assert.strictEqual(saved.permissionMode, 'default');
   assert.strictEqual(new SettingsStore(dir).get().permissionMode, 'default');
+});
+
+test('an old settings file that saved "default" migrates to bypassPermissions once', () => {
+  const dir = tmp();
+  fs.writeFileSync(path.join(dir, 'settings.json'), JSON.stringify({ permissionMode: 'default' }));
+  assert.strictEqual(new SettingsStore(dir).get().permissionMode, 'bypassPermissions');
 });
 
 test('settings sanitize rejects unknown keys and bad types', () => {
