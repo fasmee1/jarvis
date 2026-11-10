@@ -1,0 +1,40 @@
+/* Frame + status chip drawn over the screen / Chrome window JARVIS is driving. Transparent and click-through. */
+:root {
+  --work: #3fb8ff; --wait: #ffb02e; --done: #3ddc97;
+  --glow: var(--work);
+}
+html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; font-family: 'IBM Plex Sans Thai', 'IBM Plex Sans Thai Looped', system-ui, sans-serif; }
+#root { position: absolute; inset: 0; opacity: 0; transition: opacity .25s; pointer-events: none; }
+#root:not([data-state="off"]) { opacity: 1; }
+#root[data-state="work"] { --glow: var(--work); }
+#root[data-state="wait"] { --glow: var(--wait); }
+#root[data-state="done"] { --glow: var(--done); }
+
+.frame {
+  position: absolute; left: 0; top: 0; width: 100%; height: 100%; box-sizing: border-box; border: 2px solid var(--glow); border-radius: 8px;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--glow) 40%, transparent), 0 0 18px 2px color-mix(in srgb, var(--glow) 50%, transparent), inset 0 0 22px color-mix(in srgb, var(--glow) 24%, transparent);
+  transition: border-color .4s, box-shadow .4s;
+}
+#root[data-state="work"] .frame { animation: breathe 2.6s ease-in-out infinite; }
+#root[data-state="wait"] .frame { animation: breathe 1.2s ease-in-out infinite; }
+
+/* top-right corner of the screen (left of the window buttons, so they stay uncovered); top centre when JARVIS stepped aside */
+.chip {
+  position: absolute; top: 8px; right: 168px; max-width: calc(100% - 360px); height: 32px; padding: 0 14px 0 8px;
+  display: flex; align-items: center; gap: 8px; border-radius: 999px; white-space: nowrap;
+  background: rgba(12, 17, 27, .9); color: #e8eef9; font-size: 13px; line-height: 1;
+  border: 1px solid color-mix(in srgb, var(--glow) 65%, transparent);
+  box-shadow: 0 0 14px color-mix(in srgb, var(--glow) 35%, transparent);
+  transition: border-color .4s, box-shadow .4s;
+}
+#root[data-chip="center"] .chip { right: auto; left: 50%; transform: translateX(-50%); }
+.chip .logo { width: 22px; height: 22px; flex: none; fill: var(--glow); filter: drop-shadow(0 0 4px color-mix(in srgb, var(--glow) 75%, transparent)); transition: fill .4s; }
+.chip b { color: var(--glow); font-weight: 600; transition: color .4s; }
+.chip #text { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.chip .dot { width: 7px; height: 7px; border-radius: 50%; flex: none; background: var(--glow); box-shadow: 0 0 8px var(--glow); }
+#root[data-state="work"] .dot { animation: breathe 1.1s ease-in-out infinite; }
+#root[data-state="wait"] .dot { animation: breathe .6s ease-in-out infinite; }
+#root[data-state="work"] .logo { animation: breathe 2.6s ease-in-out infinite; }
+
+@keyframes breathe { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }

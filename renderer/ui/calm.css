@@ -46,6 +46,9 @@ html[data-style="calm"] .core-wrap.holo-on .holo-canvas {
   height: 1200px;
   z-index: 0;
   pointer-events: none;
+  /* the whole hologram (rings and glow) shrinks about its centre; the wordmark keeps its size */
+  transform: scale(0.95);
+  transform-origin: 50% 50%;
 }
 
 .core-mark { display: none; }

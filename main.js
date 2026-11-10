@@ -59,6 +59,8 @@ const { MapsKey } = require('./lib/maps-key');
 const { Sketchfab } = require('./lib/model3d/sketchfab');
 const { ImageTo3d } = require('./lib/model3d/image-to-3d');
 const { OrbWindow, ORB_PRELOAD } = require('./lib/orb/orb-window');
+const { OverlayWindow } = require('./lib/web/overlay-window');
+const { OverlayController, framedWebCall, trackDesktopControl } = require('./lib/web/overlay');
 const { ApprovalWindow, APPROVAL_PRELOAD } = require('./lib/approval-window');
 
 const APP_ROOT = __dirname;
@@ -159,7 +161,9 @@ let googleApi = null; // Calendar / Gmail / Drive behind Claude's google_* tools
 const googleToolsCall = (req) => (googleApi ? googleApi.handle(req) : Promise.resolve({ ok: false, error: 'ระบบเชื่อมต่อ Google ยังไม่พร้อมใช้งาน' }));
 let webAgent = null; // what Claude's web tools do: the JARVIS browser or real Chrome (created once the browser exists)
 let chrome = null; // real Chrome with its own profile, for tasks that need an account
-const webToolsCall = (req) => (webAgent ? webAgent.handle(req) : Promise.resolve({ ok: false, error: 'เบราว์เซอร์ของ JARVIS ยังไม่พร้อมใช้งาน' }));
+let overlay = null; // frame + status chip while Claude drives the screen or Chrome (lib/web/overlay.js)
+let overlayAside = false; // JARVIS's window was open when the work began: it stepped aside, the orb waits in the corner, the status is at top centre
+const webToolsCall = (req) => (webAgent ? framedWebCall(webAgent, () => overlay)(req) : Promise.resolve({ ok: false, error: 'เบราว์เซอร์ของ JARVIS ยังไม่พร้อมใช้งาน' }));
 let orb = null; // Floating Orb (shown while the main window is minimized)
 let approvalWin = null; // permission popup in the middle of the desktop (while the main window is minimized)
 let usage = null; // real Claude Code usage: limits + token counts (lib/usage)
@@ -1577,6 +1581,7 @@ app.whenReady().then(async () => {
   const coreUi = (channel, payload) => {
     send(channel, payload);
     approvalFeed(channel, payload);
+    trackDesktopControl(overlay, channel, payload);
   };
   memory = new MemoryStore(userData);
   reminders = new ReminderStore({
@@ -1678,6 +1683,7 @@ app.whenReady().then(async () => {
     send,
     log: web.o.log,
     rules: () => ({ moneyOnly: settings.get().webAskMoneyOnly }),
+    speed: () => settings.get().webSpeed,
     autoSummary: () => settings.get().webAutoSummary,
     show: true,
   });
@@ -1697,8 +1703,40 @@ app.whenReady().then(async () => {
       return { allow: r.response === 1 };
     },
   });
-  const chromeReader = new PageReader({ browser: chrome, send: () => {}, rules: () => ({ moneyOnly: settings.get().webAskMoneyOnly }), show: true });
-  webAgent = new WebRouter({ web: new WebAgent({ browser: web, reader }), chrome: new WebAgent({ browser: chrome, reader: chromeReader }) });
+  const askInChrome = chrome.o.prompt;
+  chrome.o.prompt = async (p) => {
+    if (overlay) overlay.waiting('รอคุณอนุมัติ');
+    try { return await askInChrome(p); } finally { if (overlay) overlay.resume('กำลังทำงาน'); }
+  };
+  const speed = () => settings.get().webSpeed;
+  overlay = new OverlayController({
+    view: new OverlayWindow({ url: `${APP_ORIGIN}/renderer/overlay/overlay.html`, chipPos: () => (overlayAside ? 'center' : 'right') }),
+    getBounds: async (source) => {
+      if (source === 'desktop') {
+        // Claude moves the mouse: the screen where the cursor is, without the taskbar
+        const w = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
+        return { left: w.x, top: w.y, width: w.width, height: w.height, state: 'normal' };
+      }
+      return chrome.windowBounds();
+    },
+    enabled: () => settings.get().webOverlay,
+    onStart: () => {
+      // the JARVIS window is in the way of the work: minimize it, and the orb waits in the bottom-right corner
+      overlayAside = !!win && !win.isDestroyed() && win.isVisible() && !win.isMinimized();
+      if (!overlayAside) return;
+      win.minimize();
+      if (orb) {
+        orb.show({ force: true });
+        orb.park(screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea);
+      }
+    },
+    onStop: () => {
+      if (overlayAside && orb) orb.unpark(); // the orb glides back to where it was
+      overlayAside = false;
+    },
+  });
+  const chromeReader = new PageReader({ browser: chrome, send: () => {}, rules: () => ({ moneyOnly: settings.get().webAskMoneyOnly }), speed, show: true });
+  webAgent = new WebRouter({ web: new WebAgent({ browser: web, reader, speed }), chrome: new WebAgent({ browser: chrome, reader: chromeReader, speed }) });
   googleAuth = new GoogleAuth({
     store: new TokenStore({ dir: userData, safeStorage }),
     // the system browser, where Google lets the user sign in; only the URL built by GoogleAuth is ever opened
@@ -1739,6 +1777,7 @@ app.whenReady().then(async () => {
 // the popup's close button only hides it: let a real quit through
 app.on('before-quit', () => { if (approvalWin) approvalWin.quitting = true; });
 app.on('will-quit', () => {
+  if (overlay) { overlay.stop(); overlay.view.destroy(); }
   if (chrome) chrome.stop().catch(() => {});
   globalShortcut.unregisterAll();
   stopPttHook();

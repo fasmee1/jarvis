@@ -82,7 +82,7 @@ async function main() {
     check('type: Thai text goes in', name.ok && name.value === 'คุณทดสอบ', name);
     check('type: letter by letter, Thai marks kept with their letter', Number(await evalIn('document.getElementById("inputs").textContent')) >= 5, await evalIn('document.getElementById("inputs").textContent'));
     check('show: the arrow is on the page', await evalIn('!!document.querySelector("[data-jv-cursor]")'));
-    check('type: the field being filled lights up', /ff9f1c|255, 159, 28/.test(await evalIn('document.getElementById("name").style.outline')));
+    check('type: the field being filled lights up', /2f6bff|47, 107, 255/.test(await evalIn('document.getElementById("name").style.outline')));
     await new Promise((r) => setTimeout(r, 2900));
     check('type: the highlight goes away by itself', (await evalIn('document.getElementById("name").style.outline')) === '');
     const mail = await doIt({ action: 'type', ref: by('อีเมล').ref, text: 'test@example.com' });

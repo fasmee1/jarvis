@@ -717,6 +717,16 @@
         <div class="row"><input id="s-azure-key" type="password" placeholder="Azure Speech key (เก็บแบบเข้ารหัส)"><button id="s-azure-save" class="btn small">บันทึก key</button></div>
         <label>เงียบเกินกี่มิลลิวินาทีให้หยุดอัด (VAD)<input id="s-vadSilenceMs" type="number" min="300" max="5000" step="100"></label>
         <label>คีย์ลัดพูด (global)<input id="s-pushToTalkKey" type="text" placeholder="Control+Space"></label>
+        <label>ความเร็ว JARVIS ตอนทำงานบนเว็บ (กรอก กด เลื่อน อ่านหน้า)
+          <select id="s-webSpeed">
+            <option value="1">1 · ดูตามทัน (ช้าสุด)</option>
+            <option value="2">2 · คล่อง</option>
+            <option value="3">3 · เร็ว (ค่าเริ่มต้น)</option>
+            <option value="4">4 · มืออาชีพ</option>
+            <option value="5">5 · สายฟ้า (เร็วสุด พิมพ์ทีเดียวทั้งก้อน)</option>
+          </select>
+        </label>
+        <label class="check"><input id="s-webOverlay" type="checkbox"> แสดงกรอบและลูกบอล JARVIS ทับ Chrome ตอน Claude กำลังทำงานในนั้น</label>
         <label>ดูหน้าจอต่อเนื่อง: ตรวจทุกกี่วินาที<input id="s-screenWatchIntervalSec" type="number" min="2" max="60" step="1"></label>
         <label>ดูหน้าจอต่อเนื่อง: หยุดเองหลังกี่นาที<input id="s-screenWatchMaxMin" type="number" min="1" max="60" step="1"></label>
         <label>โหมดคีย์ลัดพูด<select id="s-pushToTalkMode"><option value="toggle">กดสลับ (กดเริ่ม เงียบแล้วหยุดเอง)</option><option value="hold">กดค้างเพื่อพูด ปล่อยเพื่อส่ง</option></select></label>

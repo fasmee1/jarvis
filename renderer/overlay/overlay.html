@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>JARVIS overlay</title>
+  <link rel="stylesheet" href="../ui/fonts.css">
+  <link rel="stylesheet" href="overlay.css">
+</head>
+<body>
+  <div id="root" data-state="off" aria-hidden="true">
+    <div id="frame" class="frame"></div>
+    <!-- work status, top corner: the JARVIS logo (a diamond with a V cut out, as in the Floating Orb) + what it is doing -->
+    <div class="chip">
+      <svg class="logo" viewBox="-44 -44 88 88" aria-hidden="true">
+        <defs>
+          <mask id="logo-cut" maskUnits="userSpaceOnUse" x="-44" y="-44" width="88" height="88">
+            <path d="M0 -42 L42 0 L0 42 L-42 0 Z" fill="#fff"/>
+            <polyline points="-25.2,-3.36 -12.6,15.96 0,0.84 12.6,15.96 25.2,-3.36" fill="none" stroke="#000" stroke-width="6.72" stroke-linejoin="miter"/>
+            <path d="M0 -25.2 L6.3 -16.8 L0 -8.4 L-6.3 -16.8 Z" fill="#000"/>
+          </mask>
+        </defs>
+        <rect x="-44" y="-44" width="88" height="88" mask="url(#logo-cut)"/>
+      </svg>
+      <b>JARVIS</b>
+      <span id="text"></span>
+      <i class="dot"></i>
+    </div>
+  </div>
+  <script src="overlay.js"></script>
+</body>
+</html>
