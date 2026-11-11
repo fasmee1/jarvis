@@ -5,10 +5,10 @@ const { buildSystemPrompt } = require('../lib/prompt');
 
 test('prompt: asks which folder to work in before file / git commands', () => {
   const p = buildSystemPrompt();
-  assert.match(p, /ยังไม่ได้ระบุโฟลเดอร์ทำงาน/);
+  assert.match(p, /has not specified a working folder/);
   assert.match(p, /AskUserQuestion/);
   assert.match(p, /เลือกโฟลเดอร์ใหม่/);
-  assert.match(p, /ไม่ต้องถามซ้ำ/);
+  assert.match(p, /do not ask again/);
 });
 
 const fs = require('fs');

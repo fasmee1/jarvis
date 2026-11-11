@@ -58,8 +58,8 @@ test('memory: version bumps only on a real change; corrupt file starts empty', (
 });
 
 test('memory: system prompt carries the memory only when there is some', () => {
-  assert.doesNotMatch(buildSystemPrompt(), /ความจำระยะยาว:/);
-  assert.match(buildSystemPrompt({ memory: '- ชอบตอบสั้น' }), /ความจำระยะยาว:\n- ชอบตอบสั้น/);
+  assert.doesNotMatch(buildSystemPrompt(), /Long-term memory:/);
+  assert.match(buildSystemPrompt({ memory: '- ชอบตอบสั้น' }), /Long-term memory:\n- ชอบตอบสั้น/);
   assert.match(buildSystemPrompt(), /jarvis-memory/);
 });
 

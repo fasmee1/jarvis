@@ -41,7 +41,7 @@ A running app does not pick up changes until it is restarted.
 
 ## Conventions
 
-- UI text, spoken text and prompts are in Thai. Code comments are in English, short and plain.
+- UI text and spoken text are in Thai. Prompts sent to the model are in English (fewer tokens) and tell it to answer in Thai; text the user sees inside display blocks stays Thai. Code comments are in English, short and plain.
 - Keep modules pure where possible (no DOM / no Electron) so `node --test` can cover them;
   ES modules under `renderer/` are imported from tests with `await import(...)`.
 - Security matters here: renderer input is untrusted, never interpolate user/voice text into

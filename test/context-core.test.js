@@ -62,9 +62,9 @@ test('subagent events are published, and a new turn clears them', () => {
 test('auto compact: runs /compact once when the context is nearly full, never mid-turn, off at 0', () => {
   const { core, sent } = make();
   core.ctxWindow = 200000;
-  core.ctxUsed = 100000;
+  core.ctxUsed = 70000;
   core._maybeAutoCompact();
-  assert.deepStrictEqual(sent, [], 'below 80%');
+  assert.deepStrictEqual(sent, [], 'below 40%');
   core.ctxUsed = 170000;
   core.session.busy = true;
   core._maybeAutoCompact();

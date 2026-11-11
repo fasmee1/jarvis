@@ -277,10 +277,10 @@ test('buildContext / blockToText', () => {
 test('prompt: JARVIS is told to ask with recommended options in the popup', () => {
   const { buildSystemPrompt } = require('../lib/prompt');
   const p = buildSystemPrompt();
-  assert.match(p, /AskUserQuestion เสมอ/);
+  assert.match(p, /always use AskUserQuestion/);
   assert.match(p, /\(แนะนำ\)/);
-  assert.match(p, /ห้ามถามยืนยันสิ่งที่ผู้ใช้ยังไม่เห็น/); // the popup covers the chat: the plan comes before the question
-  assert.match(p, /multiSelect เป็น true/); // several answers → check boxes, one answer → round buttons
+  assert.match(p, /never ask to confirm something the user has not seen/); // the popup covers the chat: the plan comes before the question
+  assert.match(p, /set multiSelect to true/); // several answers → check boxes, one answer → round buttons
 });
 
 test('core: a plan whose closing fence has no newline is shown before the question opens', async () => {

@@ -123,8 +123,8 @@ test('project context: CLAUDE.md is detected; the profile reaches the system pro
   fs.writeFileSync(path.join(proj, '.claude', 'CLAUDE.md'), '# x');
   assert.strictEqual(core.snapshot().hasClaudeMd, true);
 
-  assert.ok(!buildSystemPrompt().includes('ข้อมูลเกี่ยวกับผู้ใช้'));
-  assert.match(buildSystemPrompt({ profile: '  เขียน Python เป็นหลัก ' }), /ข้อมูลเกี่ยวกับผู้ใช้[^\n]*\nเขียน Python เป็นหลัก\n\n/);
+  assert.ok(!buildSystemPrompt().includes('About the user'));
+  assert.match(buildSystemPrompt({ profile: '  เขียน Python เป็นหลัก ' }), /About the user[^\n]*\nเขียน Python เป็นหลัก\n\n/);
   assert.strictEqual(core.settings.update({ userProfile: 'x'.repeat(2001) }).ok, false);
   assert.strictEqual(core.settings.update({ userProfile: 'ชอบคำตอบสั้น' }).ok, true);
   core.onSettingsChanged(['userProfile']);
