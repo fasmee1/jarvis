@@ -354,9 +354,22 @@ const HF_VIEW = {
   PAUSED: { core: 'STANDBY', label: 'HANDS-FREE PAUSED', tone: 'tert' },
 };
 
+/** Drawing pauses only in the background AND while JARVIS is idle. While it speaks, listens or works the reactor
+ *  always animates, in case main's idea of "hidden" is wrong (e.g. right after launch). */
+function applyReactorPause() {
+  home.setPaused(!!S.bg && !S.speaking && !S.busy && !S.listening);
+}
+
 function refreshState(sub) {
+  applyReactorPause();
   const st = displayState();
-  const v = hands && hands.active && !['AWAITING_APPROVAL', 'ERROR'].includes(S.coreState) ? HF_VIEW[hands.state] : null;
+  let v = hands && hands.active && !['AWAITING_APPROVAL', 'ERROR'].includes(S.coreState) ? HF_VIEW[hands.state] : null;
+  // Hands-free idle (waiting for the wake word) must not hide what JARVIS is doing: a greeting, a typed message
+  // or a reminder never moves the hands-free state, so the reactor would stay on "say JARVIS" while it speaks.
+  if (v && (hands.state === 'WAKE_LISTENING' || hands.state === 'PAUSED') && !S.listening) {
+    if (S.speaking) v = HF_VIEW.SPEAKING;
+    else if (S.busy || S.coreState === 'TOOL_RUNNING') v = null;
+  }
   if (v) home.setState(v.core, '', { label: v.label, tone: v.tone });
   else home.setState(st, sub || STATE_TH[st] || '');
   updateDot();
@@ -924,9 +937,29 @@ const speaker = new Speaker({
   },
 });
 
+// Thinking filler: when the answer has not started after FILLER_MS, say a short polite line (same voice as the answers,
+// prepared ahead so it starts at once). Never the local Windows voice: if that is all there is, no filler.
+const FILLER_TEXT = 'ขออนุญาตขอเวลาคิดสักครู่นะครับ';
+const FILLER_MS = 1500;
+function cancelFiller() {
+  clearTimeout(S.fillerTimer);
+  S.fillerTimer = null;
+}
+function armFiller() {
+  cancelFiller();
+  if (!speaker.cache.has(FILLER_TEXT)) speaker.preload(FILLER_TEXT).catch(() => {}); // the startup try failed (Edge was down): try again for next time
+  S.fillerTimer = setTimeout(() => {
+    S.fillerTimer = null;
+    const quiet = S.busy && !S.speaking && !S.turnSpokenChars && !S.voiceMuted && !S.muteThisTurn
+      && !S.listening && !S.approvals.length && S.coreState !== 'AWAITING_APPROVAL';
+    if (quiet) speaker.sayCached(FILLER_TEXT);
+  }, FILLER_MS);
+}
+
 async function setupTts() {
   const r = await speaker.detect();
   speaker.setRate(S.settings.ttsRate);
+  speaker.preload(FILLER_TEXT).catch(() => {});
   const label = r.engine === 'none' ? 'TTS: ไม่มีเสียงไทย' : `TTS: ${r.engine === 'winrt' ? 'Windows OneCore' : 'speechSynthesis'} · ${r.voice}`;
   $('tts-engine').textContent = label;
   home.tts(null, { speaking: false, engine: r.engine });
@@ -1888,7 +1921,8 @@ function wireHandsFree() {
   // (audio has to keep running for the Floating Orb). Wake listening keeps going while
   // the orb is on screen or in tray mode; otherwise it pauses as before.
   api.on('window:bg', ({ background, orb }) => {
-    home.setPaused(background);
+    S.bg = !!background;
+    applyReactorPause();
     orbBridge.setVisible(orb);
     if (background && !orb && S.settings.handsFreeBackground !== 'tray') hands.pause('background');
     else hands.resume('background');
@@ -1996,7 +2030,7 @@ const FIELDS = {
   num: ['approvalTimeoutSec', 'geminiDailyCap', 'vadSilenceMs', 'screenWatchIntervalSec', 'screenWatchMaxMin', 'webSpeed', 'snapshotWidth', 'snapshotHeight'],
   float: ['ttsRate', 'snapshotQuality'],
   bool: ['persistentProcess', 'ttsGemini', 'guardEnabled', 'confirmVoiceBeforeSend', 'autoApproveSafe', 'visionOverlay', 'webOverlay', 'orbEnabled', 'orbOnTopFullscreen', 'orbAutoFade', 'orbAutoOpenResults'],
-  select: ['sttProvider', 'whisperModel', 'micDeviceId', 'speakerDeviceId', 'cameraDeviceId', 'orbSize', 'pushToTalkMode'],
+  select: ['tokenMode', 'sttProvider', 'whisperModel', 'micDeviceId', 'speakerDeviceId', 'cameraDeviceId', 'orbSize', 'pushToTalkMode'],
 };
 
 async function applySpeaker() {
@@ -2015,7 +2049,7 @@ function fillSettings() {
   const s = S.settings;
   for (const k of [...FIELDS.text, ...FIELDS.num, ...FIELDS.float]) $(`s-${k}`).value = s[k];
   for (const k of FIELDS.bool) $(`s-${k}`).checked = !!s[k];
-  for (const k of ['sttProvider', 'whisperModel', 'orbSize', 'pushToTalkMode']) $(`s-${k}`).value = s[k];
+  for (const k of ['tokenMode', 'sttProvider', 'whisperModel', 'orbSize', 'pushToTalkMode']) $(`s-${k}`).value = s[k];
   $('s-guardBlock').value = s.guardBlock.join('\n');
   $('s-guardAsk').value = s.guardAsk.join('\n');
   $('s-guardBlockPaths').value = s.guardBlockPaths.join('\n');
@@ -2565,6 +2599,7 @@ function wireEvents() {
       setBuildRunning(t.buildStartedAt);
     }
     resultViewer.startTurn();
+    armFiller();
     S.stepInfo = null;
     S.turnSpokenChars = 0;
     curMsg = null;
@@ -2637,6 +2672,7 @@ function wireEvents() {
       recordLatency({ ...S.lat });
     }, 1500);
     if (r.isError) resultViewer.fail(r.resultText || 'โหลดไม่สำเร็จ');
+    cancelFiller();
     resultViewer.endTurn(S.replyText);
     orbBridge.set({ reply: (S.replyText || r.resultText || '').slice(0, 800), replyDone: true });
     curMsg = null;
@@ -2646,6 +2682,7 @@ function wireEvents() {
     else sfx.done();
   });
   api.on('tts:segment', ({ text }) => {
+    cancelFiller();
     if (S.muteThisTurn || S.voiceMuted) return;
     // results are on screen: say the short summary, not everything
     if (resultViewer.turn && resultViewer.turn.hadResult && S.turnSpokenChars > 320) return;

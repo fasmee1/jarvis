@@ -84,6 +84,7 @@ export class Speaker {
     this.engine = 'none';
     this.rate = 1;
     this.queue = [];
+    this.cache = new Map(); // preloaded fixed phrases: text → Promise<AudioBuffer>
     this.speaking = false;
     this.gen = 0; // increments on stop() to drop in-flight work
     this.muted = false;
@@ -122,6 +123,40 @@ export class Speaker {
 
   setRate(r) {
     this.rate = r;
+    this.cache.clear(); // cached phrases were made at the old rate
+  }
+
+  /**
+   * Synthesize + decode a short fixed phrase ahead of time (WinRT/Edge path only), so say() can start it with no wait.
+   * Resolves false when the phrase came from the local Windows voice (main reports `local`): it is not cached then.
+   */
+  async preload(text) {
+    if (this.engine !== 'winrt') return false;
+    if (!this.cache.has(text)) {
+      const p = api
+        .invoke('tts:synthesize', { text, voice: this.voiceName, rate: this.rate, pitch: 1 })
+        .then((r) => {
+          if (r && r.local) throw new Error('local voice');
+          return this._decode(r);
+        });
+      this.cache.set(text, p);
+      p.catch(() => this.cache.delete(text));
+    }
+    try { await this.cache.get(text); return true; } catch { return false; }
+  }
+
+  /** Speak a preloaded phrase right now. Returns false (and says nothing) when it is not ready. */
+  sayCached(text) {
+    const p = this.cache.get(text);
+    if (!p || this.engine !== 'winrt' || this.muted) return false;
+    const item = { text, gen: this.gen, rate: this.rate, pitch: 1, fx: false, pause: PAUSE_SENTENCE };
+    item.buf = p.then((b) => { item.dur = b.duration; return b; });
+    item.buf.catch(() => {});
+    this.firstAt = performance.now();
+    this.flushed = true; // short phrase: no pre-buffering
+    this.queue.push(item);
+    this._pump();
+    return true;
   }
 
   /**
@@ -345,10 +380,18 @@ export class Speaker {
     this.sources.add(src);
 
     const gen = this.gen;
-    const t = setTimeout(() => {
+    // "speaking" must start when sound really starts: a suspended context has no clock yet
+    const fire = () => {
       this.timers.delete(t);
-      if (gen === this.gen) this.onStart(item.text);
-    }, Math.max(0, (at - now) * 1000));
+      if (gen !== this.gen) return;
+      if (c.state !== 'running' && !this.paused) {
+        t = setTimeout(fire, 60);
+        this.timers.add(t);
+        return;
+      }
+      this.onStart(item.text);
+    };
+    let t = setTimeout(fire, Math.max(0, (at - now) * 1000));
     this.timers.add(t);
 
     src.onended = () => {

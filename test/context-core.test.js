@@ -59,13 +59,16 @@ test('subagent events are published, and a new turn clears them', () => {
   assert.strictEqual(last().length, 0);
 });
 
-test('auto compact: runs /compact once when the context is nearly full, never mid-turn, off at 0', () => {
+test('auto compact: runs /compact once past the threshold, never mid-turn, off at 0', () => {
   const { core, sent } = make();
-  core.ctxWindow = 200000;
-  core.ctxUsed = 70000;
+  core.ctxWindow = 1000000; // what Claude reports for Sonnet 5.5
+  core.ctxUsed = 150000;
   core._maybeAutoCompact();
-  assert.deepStrictEqual(sent, [], 'below 40%');
-  core.ctxUsed = 170000;
+  assert.deepStrictEqual(sent, [], 'below 20%');
+  core.ctxUsed = 199000;
+  core._maybeAutoCompact();
+  assert.deepStrictEqual(sent, [], 'just below 20%');
+  core.ctxUsed = 250000;
   core.session.busy = true;
   core._maybeAutoCompact();
   assert.deepStrictEqual(sent, [], 'busy');
@@ -74,11 +77,18 @@ test('auto compact: runs /compact once when the context is nearly full, never mi
   assert.deepStrictEqual(sent, ['/compact']);
   assert.strictEqual(core.autoCompacting, true);
   // it compacted but stayed big: no new compaction until the context grows another tenth
-  core._trackContext({ type: 'system', subtype: 'compact_boundary', compact_metadata: { trigger: 'manual', pre_tokens: 170000, post_tokens: 165000 } });
+  core._trackContext({ type: 'system', subtype: 'compact_boundary', compact_metadata: { trigger: 'manual', pre_tokens: 250000, post_tokens: 245000 } });
   core.autoCompacting = false;
-  core.ctxUsed = 170000;
+  core.ctxUsed = 250000;
   core._maybeAutoCompact();
   assert.strictEqual(sent.length, 1);
+
+  // a small window never compacts below the absolute floor, even at 20% (40k)
+  const small = make();
+  small.core.ctxWindow = 200000;
+  small.core.ctxUsed = 60000;
+  small.core._maybeAutoCompact();
+  assert.deepStrictEqual(small.sent, []);
 
   const off = make({ autoCompactAt: 0 });
   off.core.ctxWindow = 200000;

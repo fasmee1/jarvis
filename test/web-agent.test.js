@@ -304,7 +304,7 @@ test('MCP server lists the web tools next to approve', async () => {
   });
   child.kill();
   const names = reply.result.tools.map((x) => x.name);
-  assert.deepStrictEqual(names, ['approve', 'web_plan', 'web_open', 'web_login', 'web_look', 'web_do', 'google_calendar_list', 'google_calendar_add', 'google_mail_search', 'google_mail_read', 'google_drive_search']);
+  assert.deepStrictEqual(names, ['approve', 'web_plan', 'web_open', 'web_login', 'web_look', 'web_do', 'web_close', 'google_calendar_list', 'google_calendar_add', 'google_mail_search', 'google_mail_read', 'google_drive_search']);
   assert.deepStrictEqual(reply.result.tools.find((x) => x.name === 'web_do').inputSchema.properties.action.enum, ['type', 'select', 'click', 'hover', 'key', 'scroll']);
 });
 
@@ -598,4 +598,29 @@ test('WebAgent: look with textMax limits or drops the page text (saves tokens wh
   assert.strictEqual(extracted, 0); // no extraction at all
   assert.ok((await agent.handle({ op: 'look', textMax: 500 })).pageText.length <= 500);
   assert.ok((await agent.handle({ op: 'look', textMax: -1 })).pageText.length > 500); // default = full
+});
+
+test('WebAgent: close shuts every page, the side-by-side set included, and says so when none is open', async () => {
+  const mk = (id) => ({ id, st: { url: `https://${id}.com/`, title: id, loading: false } });
+  const b = fakeBrowser({ active: 'w1', tabs: [mk('w1'), mk('w2'), mk('w3')] });
+  const closed = [];
+  b.close = (id) => { closed.push(id); b.tabs.delete(id); };
+  const a = new WebAgent({ browser: b, reader: {}, wait: FAST });
+  a.group = ['w2', 'w3'];
+  const r = await a.handle({ op: 'close' });
+  assert.deepStrictEqual(r, { ok: true, closed: 3 });
+  assert.deepStrictEqual(closed, ['w1', 'w2', 'w3']);
+  assert.deepStrictEqual(a.group, []);
+  const again = await a.handle({ op: 'close' });
+  assert.strictEqual(again.ok, true);
+  assert.strictEqual(again.closed, 0);
+});
+
+test('web_close: allowed without a plan, reaches the browser, and the core knows the op', async () => {
+  const calls = [];
+  const { core } = makeCore(async (req) => { calls.push(req.op); return { ok: true, closed: 2 }; });
+  assert.strictEqual((await perm(core, 'mcp__jarvis__web_close', {})).behavior, 'allow'); // no card, no plan
+  const r = await web(core, 'close');
+  assert.strictEqual(r.ok, true);
+  assert.deepStrictEqual(calls, ['close']);
 });

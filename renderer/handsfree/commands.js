@@ -154,7 +154,7 @@ const NUM = `(\\d{1,2}|${Object.keys(NUMF).join('|')})`;
 const toNum = (x) => (x == null || x === '' ? null : /^\d+$/.test(x) ? Number(x) : NUMF[x] || null);
 const SEC = '(?:วินาที|วินา|วิ|seconds?|secs?|s)?'; // "วินา": the polite-word trim eats a final "ที"
 const VIEW = {
-  close: R('^(?:ปิด|ปิดหน้าจอ|ปิดจอ|ปิดหน้าต่าง|ปิดผลลัพธ์|ปิดวิดีโอ|ปิดคลิป|ปิดเลย|close|closeit|closethis|closeviewer|closewindow)$'),
+  close: R('^(?:ปิด|ปิดหน้าจอ|ปิดจอ|ปิดหน้าต่าง|ปิดผลลัพธ์|ปิดวิดีโอ|ปิดคลิป|ปิดเลย|ปิดเว็บ|ปิดช่องเว็บ|ปิดหน้าเว็บ|ปิดเว็บทั้งหมด|ปิดทุกเว็บ|ปิดทุกช่อง|ปิดช่องทั้งหมด|ปิดเว็บเลย|ปิดจอได้|ปิดจอได้เลย|ปิดหน้าจอได้|ปิดหน้าจอได้เลย|close|closeit|closethis|closeviewer|closewindow|closeweb|closetheweb|closeallweb)$'),
   next: R('^(?:ถัดไป|อันถัดไป|ต่อไป|อันต่อไป|next|nextone)$'),
   prev: R('^(?:ก่อนหน้า|อันก่อนหน้า|ย้อนกลับ|previous|back|goback)$'),
   open: R(`^(?:เปิด|ดู|เลือก)(?:อัน|ลิงก์|ลิ้ง|ข่าว|ผล|คลิป|วิดีโอ|รูป|เว็บ|หน้า)?(?:ที่)?${NUM}$`),

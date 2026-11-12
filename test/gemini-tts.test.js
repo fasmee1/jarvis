@@ -112,3 +112,27 @@ test('hybrid uses Gemini first, then falls back to Edge when Gemini fails or is 
   await h.synthesize('c', { voice: 'Microsoft Pattara' });
   assert.deepStrictEqual(calls, ['gemini', 'edge', 'winrt']);
 });
+
+test('HybridTts: a hung Edge try is rescued by a second try, so the reply keeps the neural voice', async () => {
+  let calls = 0;
+  const edge = {
+    synthesize: () => (++calls === 1 ? new Promise(() => {}) : Promise.resolve(Buffer.from('mp3'))),
+  };
+  const fallback = { synthesize: async () => Buffer.from('local'), voices: async () => [], dispose() {} };
+  const h = new HybridTts({ edge, fallback });
+  const t0 = Date.now();
+  const out = await h.synthesize('สวัสดี', { voice: 'th-TH-PremwadeeNeural' });
+  assert.equal(out.toString(), 'mp3');
+  assert.ok(!out.local);
+  assert.equal(calls, 2);
+  assert.ok(Date.now() - t0 < 4000);
+});
+
+test('HybridTts: when Edge fails twice the local voice answers and the bytes are marked local', async () => {
+  const edge = { synthesize: async () => { throw new Error('down'); } };
+  const fallback = { synthesize: async () => Buffer.from('local'), voices: async () => [], dispose() {} };
+  const h = new HybridTts({ edge, fallback });
+  const out = await h.synthesize('สวัสดี', { voice: 'th-TH-PremwadeeNeural' });
+  assert.equal(out.toString(), 'local');
+  assert.equal(out.local, true);
+});

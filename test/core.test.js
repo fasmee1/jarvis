@@ -172,6 +172,25 @@ test('ClaudeSession: stop() kills the process and the next send respawns with --
   s.dispose();
 });
 
+test('ClaudeSession: a turn Claude stops answering is ended with NO_DATA (no result event) and the next message still works', async () => {
+  const s = fakeSession({ noDataMs: 300 });
+  const results = [];
+  s.on('result', (r) => results.push(r));
+  const errors = [];
+  s.on('error-info', (e) => errors.push(e.code));
+  const ended = new Promise((resolve) => s.once('turn-end', resolve));
+  s.send('hang');
+  const e = await ended; // the watchdog checks once a second
+  assert.strictEqual(e.error, 'NO_DATA');
+  assert.deepStrictEqual(errors, ['NO_DATA']);
+  assert.strictEqual(results.length, 0, 'a stalled turn never produces a turn result');
+  assert.strictEqual(s.busy, false);
+  const done = new Promise((resolve) => s.once('result', resolve));
+  s.send('ต่อ');
+  await done; // respawns with --resume and answers
+  s.dispose();
+});
+
 test('ClaudeSession reports a missing executable', async () => {
   const s = new ClaudeSession({
     resolveCommand: () => ({ command: path.join(tmp(), 'nope.exe'), prefixArgs: [] }),

@@ -754,7 +754,7 @@ function registerIpc() {
     const pitch = v.num(p.pitch ?? 1, 'pitch', { min: 0.5, max: 1.5 });
     try {
       const wav = await tts.synthesize(text, { voice, rate, pitch });
-      return { ok: true, wav: wav.buffer.slice(wav.byteOffset, wav.byteOffset + wav.byteLength) };
+      return { ok: true, local: !!wav.local, wav: wav.buffer.slice(wav.byteOffset, wav.byteOffset + wav.byteLength) };
     } catch (err) {
       return { ok: false, code: err.code || 'TTS_FAILED', error: err.message };
     }

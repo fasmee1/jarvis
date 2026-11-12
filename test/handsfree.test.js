@@ -481,3 +481,15 @@ test('EDIT page voice: add and remove animations, keeping the words the user sai
   assert.strictEqual(ov('เพิ่มหัวข้อ ข้อ 1', {}), null, 'not on other pages');
   assert.strictEqual(ov('เพิ่มหัวข้อ ข้อ 1').overlay.text.length > 0, true);
 });
+
+test('voice: "ปิดเว็บ" and friends close the screen panels when the viewer is open', async () => {
+  const { cmd } = await load();
+  const ctx = { viewer: true, web: true };
+  for (const say of ['ปิดเว็บ', 'ปิดช่องเว็บ', 'ปิดหน้าเว็บ', 'ปิดเว็บทั้งหมด', 'ปิดทุกเว็บ', 'ปิดจอได้', 'ปิดจอ', 'close the web']) {
+    const c = cmd.parseCommand(say, ctx);
+    assert.deepStrictEqual(c && [c.action, c.op], ['viewer', 'close'], say);
+  }
+  // "ปิดแท็บ" still closes one tab only, and nothing closes when no viewer is open
+  assert.strictEqual(cmd.parseCommand('ปิดแท็บ', ctx).op, 'close-tab');
+  assert.strictEqual(cmd.parseCommand('ปิดเว็บ', {}), null);
+});
