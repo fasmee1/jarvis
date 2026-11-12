@@ -1,0 +1,333 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<title>JARVIS orb - ผู้สร้าง</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #02050d; overflow: hidden; font-family: "Segoe UI", sans-serif; }
+  canvas { display: block; width: 100vw; height: 100vh; }
+  #hint { position: fixed; left: 20px; bottom: 16px; color: #5f7ea8; font-size: 13px; letter-spacing: .06em; }
+  #state { position: fixed; top: 18px; left: 50%; transform: translateX(-50%); color: #a9c6f2; font-size: 14px; letter-spacing: .45em; text-shadow: 0 0 12px rgba(120,180,255,.6); }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="state">STANDBY</div>
+<div id="hint">Space / คลิก = สลับ พัก / กำลังคิด</div>
+<script>
+// Preview only. "The Maker": a heartbeat star, an accretion disc of knowledge, armillary rings
+// that assemble while thinking, shockwaves on every beat, and polyhedra forged out of the core.
+const cv = document.getElementById('c');
+const g = cv.getContext('2d');
+const label = document.getElementById('state');
+let W, H, dpr, stars = [];
+function resize() {
+  dpr = Math.min(2, window.devicePixelRatio || 1);
+  W = cv.width = innerWidth * dpr; H = cv.height = innerHeight * dpr;
+  stars = [];
+  for (let i = 0; i < 420; i++) stars.push({ x: Math.random() * W, y: Math.random() * H, r: Math.random() * 1.3 + 0.3, tw: Math.random() * 7, b: Math.random() });
+}
+addEventListener('resize', resize); resize();
+
+let thinking = false, k = 0;
+const toggle = () => { thinking = !thinking; label.textContent = thinking ? 'FORGING' : 'STANDBY'; };
+addEventListener('keydown', (e) => { if (e.code === 'Space') { e.preventDefault(); toggle(); } });
+addEventListener('pointerdown', toggle);
+
+const rgba = (c, a) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${Math.max(0, Math.min(1, a))})`;
+const lerp = (a, b, t) => a + (b - a) * t;
+const mixc = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
+const sstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const BLUE = [60, 130, 255], CYAN = [120, 225, 255], GOLD = [255, 200, 120], AMBER = [255, 150, 60], WHITE = [255, 250, 235], VIOLET = [150, 110, 255];
+
+// ---------- 3D helpers (camera looks down -z, slight pitch) ----------
+let camPitch = 0.42, camYaw = 0;
+function rot(p, ax, ay, az) {
+  let [x, y, z] = p;
+  if (ax) { const c = Math.cos(ax), s = Math.sin(ax); [y, z] = [y * c - z * s, y * s + z * c]; }
+  if (ay) { const c = Math.cos(ay), s = Math.sin(ay); [x, z] = [x * c + z * s, -x * s + z * c]; }
+  if (az) { const c = Math.cos(az), s = Math.sin(az); [x, y] = [x * c - y * s, x * s + y * c]; }
+  return [x, y, z];
+}
+function proj(p, S) {
+  const [x, y, z] = rot(p, camPitch, camYaw, 0);
+  const f = 4 / (4 - z);
+  return [x * f * S, y * f * S, z, f];
+}
+
+// ---------- accretion disc ----------
+const DISC = [];
+for (let i = 0; i < 2600; i++) {
+  const r = 0.55 + Math.pow(Math.random(), 0.7) * 1.35;
+  DISC.push({ r, a: Math.random() * Math.PI * 2, h: (Math.random() - 0.5) * 0.06 * r, sz: 0.6 + Math.random() * 1.3, sp: 0.55 / Math.pow(r, 1.5), tw: Math.random() * 9 });
+}
+const DUST = []; // sparse outer haze
+for (let i = 0; i < 500; i++) {
+  const r = 1.6 + Math.random() * 1.4;
+  DUST.push({ r, a: Math.random() * 7, h: (Math.random() - 0.5) * 0.5, sz: 0.4 + Math.random(), sp: 0.3 / Math.pow(r, 1.5) });
+}
+
+// ---------- armillary rings ----------
+const RINGS = [
+  { r: 0.62, ax: 1.35, az: 0.3, sp: 0.22, at: 0.00, col: GOLD, ticks: 0 },
+  { r: 0.78, ax: 0.5, az: 1.9, sp: -0.16, at: 0.00, col: CYAN, ticks: 0 },
+  { r: 0.95, ax: 1.1, az: 3.5, sp: 0.12, at: 0.10, col: BLUE, ticks: 0 },
+  { r: 1.12, ax: 0.25, az: 0.9, sp: -0.09, at: 0.25, col: AMBER, ticks: 0 },
+  { r: 1.3, ax: 1.5, az: 5.2, sp: 0.07, at: 0.40, col: CYAN, ticks: 0 },
+  { r: 1.5, ax: 0.8, az: 2.6, sp: -0.05, at: 0.55, col: VIOLET, ticks: 0 },
+  { r: 1.75, ax: 1.2, az: 4.4, sp: 0.04, at: 0.72, col: GOLD, ticks: 0 },
+];
+let TT = 0;
+// rings breathe and ripple like living ribbons instead of perfect circles
+function ringPt(rg, a, spin) {
+  const w = 1 + 0.07 * Math.sin(3 * a + TT * 0.7 + rg.az) + 0.045 * Math.sin(5 * a - TT * 0.5 + rg.r * 3) + 0.03 * Math.sin(2 * a + TT * 0.35);
+  const dz = 0.07 * Math.sin(2 * a + TT * 0.6 + rg.ax) + 0.04 * Math.sin(4 * a - TT * 0.8);
+  return rot([Math.cos(a) * rg.r * w, Math.sin(a) * rg.r * w, dz], rg.ax, spin, rg.az);
+}
+
+// ---------- polyhedra forged out of the core ----------
+const SOLIDS = {
+  tetra: { v: [[1, 1, 1], [1, -1, -1], [-1, 1, -1], [-1, -1, 1]], e: [[0, 1], [0, 2], [0, 3], [1, 2], [1, 3], [2, 3]] },
+  octa: { v: [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]], e: [[0, 2], [0, 3], [0, 4], [0, 5], [1, 2], [1, 3], [1, 4], [1, 5], [2, 4], [2, 5], [3, 4], [3, 5]] },
+  cube: { v: [[-1, -1, -1], [1, -1, -1], [1, 1, -1], [-1, 1, -1], [-1, -1, 1], [1, -1, 1], [1, 1, 1], [-1, 1, 1]], e: [[0, 1], [1, 2], [2, 3], [3, 0], [4, 5], [5, 6], [6, 7], [7, 4], [0, 4], [1, 5], [2, 6], [3, 7]] },
+};
+const forms = [], motes = [], waves = [], bolts = [];
+let lastForm = 0, lastMote = 0, beatPrev = 0, lastBolt = 0;
+
+function heartbeat(T, rate) {
+  const p = (T * rate) % 1;
+  const lub = Math.exp(-Math.pow((p - 0.05) / 0.045, 2));
+  const dub = 0.55 * Math.exp(-Math.pow((p - 0.22) / 0.05, 2));
+  return Math.max(lub, dub);
+}
+
+// ---------- frame ----------
+let t0 = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, (now - t0) / 1000); t0 = now;
+  const T = now / 1000; TT = T;
+  k += ((thinking ? 1 : 0) - k) * Math.min(1, dt * 1.4);
+  camPitch = 0.42 + Math.sin(T * 0.11) * 0.08;
+  camYaw = Math.sin(T * 0.07) * 0.25;
+
+  const S = Math.min(W, H) * 0.26;
+  const cx = W / 2, cy = H / 2 + S * 0.05;
+  const rate = 0.75 + k * 0.7; // beats per second
+  const beat = heartbeat(T, rate);
+  const breath = 0.5 + 0.5 * Math.sin(T * 0.9);
+  if (beat > 0.9 && beatPrev <= 0.9) waves.push({ at: now, big: Math.random() < 0.3 || k > 0.5 });
+  beatPrev = beat;
+
+  // background
+  g.globalCompositeOperation = 'source-over';
+  let bg = g.createRadialGradient(cx, cy, 0, cx, cy, Math.max(W, H) * 0.75);
+  bg.addColorStop(0, '#0a1430'); bg.addColorStop(0.45, '#04091c'); bg.addColorStop(1, '#010308');
+  g.fillStyle = bg; g.fillRect(0, 0, W, H);
+  g.globalCompositeOperation = 'lighter';
+  // nebula clouds
+  for (let i = 0; i < 4; i++) {
+    const nx = cx + Math.cos(T * 0.02 + i * 1.7) * S * (1.6 + i * 0.5), ny = cy + Math.sin(T * 0.025 + i * 2.3) * S * 0.9;
+    const nr = S * (1.4 + i * 0.3);
+    const ng = g.createRadialGradient(nx, ny, 0, nx, ny, nr);
+    ng.addColorStop(0, rgba(i % 2 ? VIOLET : BLUE, 0.045)); ng.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = ng; g.fillRect(nx - nr, ny - nr, nr * 2, nr * 2);
+  }
+  // stars
+  for (const s of stars) {
+    const a = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(T * 1.5 + s.tw)) * s.b;
+    g.fillStyle = rgba(WHITE, a * 0.8);
+    g.beginPath(); g.arc(s.x, s.y, s.r * dpr, 0, 7); g.fill();
+  }
+
+  // outer halo
+  const halo = g.createRadialGradient(cx, cy, 0, cx, cy, S * 2.4);
+  halo.addColorStop(0, rgba(GOLD, 0.16 + 0.12 * beat + 0.08 * k));
+  halo.addColorStop(0.3, rgba(BLUE, 0.10 + 0.05 * k));
+  halo.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = halo; g.fillRect(0, 0, W, H);
+
+  g.save(); g.translate(cx, cy);
+
+  // ---- collect everything with depth, draw back -> front ----
+  const items = [];
+  const discSpin = T * (1 + k * 0.6);
+  const discTilt = 0.08 * Math.sin(T * 0.13);
+  for (const p of DISC) {
+    const a = p.a + discSpin * p.sp;
+    const q = proj(rot([Math.cos(a) * p.r, Math.sin(a) * p.r, p.h], discTilt, 0, 0), S);
+    const heat = 1 - sstep(0.55, 1.6, p.r);
+    const col = mixc(mixc(BLUE, CYAN, 0.5), mixc(GOLD, WHITE, heat * 0.5), heat);
+    const tw = 0.6 + 0.4 * Math.sin(T * 3 + p.tw);
+    items.push({ z: q[2], kind: 'dot', x: q[0], y: q[1], r: p.sz * dpr * q[3] * (1 + k * 0.4), col, a: (0.25 + 0.55 * heat) * tw * (0.7 + 0.3 * q[3]) });
+  }
+  for (const p of DUST) {
+    const a = p.a + discSpin * p.sp;
+    const q = proj(rot([Math.cos(a) * p.r, Math.sin(a) * p.r, p.h], discTilt, 0, 0), S);
+    items.push({ z: q[2], kind: 'dot', x: q[0], y: q[1], r: p.sz * dpr, col: BLUE, a: 0.18 });
+  }
+  // rings as polylines, split front/back
+  for (const rg of RINGS) {
+    const built = sstep(rg.at, rg.at + 0.22, k);
+    const vis = 0.22 + 0.78 * built;
+    const spin = T * rg.sp * (1 + k * 2.5);
+    const N = 180, pts = [];
+    for (let i = 0; i <= N; i++) pts.push(proj(ringPt(rg, (i / N) * Math.PI * 2, spin), S));
+    const head = ((T * (0.3 + 0.15 * rg.r) * Math.sign(rg.sp)) % 1 + 1) % 1;
+    items.push({ z: 0, kind: 'ring', rg, pts, vis, built, head, spin });
+    // ticks + bead + glyph nodes
+    if (rg.ticks) for (let i = 0; i < rg.ticks; i++) {
+      const a = (i / rg.ticks) * Math.PI * 2;
+      const big = i % 12 === 0;
+      const p1 = proj(ringPt({ ...rg, r: rg.r * (big ? 0.95 : 0.975) }, a, spin), S);
+      const p2 = proj(ringPt({ ...rg, r: rg.r * (big ? 1.05 : 1.025) }, a, spin), S);
+      items.push({ z: p1[2], kind: 'line', x1: p1[0], y1: p1[1], x2: p2[0], y2: p2[1], col: rg.col, a: vis * (big ? 0.7 : 0.35), w: (big ? 1.4 : 0.8) * dpr });
+    }
+    const bead = proj(ringPt(rg, T * rg.sp * 4 + rg.az, spin), S);
+    items.push({ z: bead[2], kind: 'bead', x: bead[0], y: bead[1], col: rg.col, a: vis, r: (2.5 + 2 * built) * dpr * bead[3] });
+    if (rg.r > 1) { // small glyph nodes on the large rings
+      for (let j = 0; j < 3; j++) {
+        const q = proj(ringPt(rg, T * rg.sp * 4 + rg.az + (j * Math.PI * 2) / 3, spin), S);
+        items.push({ z: q[2], kind: 'bead', x: q[0], y: q[1], col: rg.col, a: vis * 0.55, r: (2 + 1.5 * Math.sin(T * 1.3 + j * 2)) * dpr * q[3] });
+      }
+    }
+  }
+  // forms
+  if (k > 0.55 && now - lastForm > 1500) {
+    const keys = Object.keys(SOLIDS);
+    forms.push({ kind: keys[(Math.random() * 3) | 0], dir: rot([0, 0, 1], Math.random() * 3, Math.random() * 6, 0), d: 0.1, life: 0, rx: Math.random() * 6, ry: Math.random() * 6 });
+    lastForm = now;
+  }
+  for (let i = forms.length - 1; i >= 0; i--) {
+    const f = forms[i];
+    f.life += dt; f.d += dt * (0.25 + 0.1 * f.life); f.rx += dt * 0.9; f.ry += dt * 1.3;
+    if (f.life > 5) { forms.splice(i, 1); continue; }
+    const fade = Math.sin(Math.min(1, f.life / 5) * Math.PI);
+    const grow = 0.08 + f.life * 0.03;
+    const c = [f.dir[0] * f.d, f.dir[1] * f.d, f.dir[2] * f.d];
+    const sol = SOLIDS[f.kind];
+    const vp = sol.v.map((v) => { const r = rot(v, f.rx, f.ry, 0); return proj([c[0] + r[0] * grow, c[1] + r[1] * grow, c[2] + r[2] * grow], S); });
+    const zc = proj(c, S)[2];
+    items.push({ z: zc, kind: 'ember', pos: proj(c, S), a: fade, hot: Math.max(0, 1 - f.life / 1.2), r: grow });
+  }
+  items.sort((a, b) => a.z - b.z);
+
+  // ---- draw ----
+  for (const it of items) {
+    if (it.kind === 'dot') {
+      g.fillStyle = rgba(it.col, it.a); g.beginPath(); g.arc(it.x, it.y, it.r, 0, 7); g.fill();
+    } else if (it.kind === 'line') {
+      g.strokeStyle = rgba(it.col, it.a); g.lineWidth = it.w; g.beginPath(); g.moveTo(it.x1, it.y1); g.lineTo(it.x2, it.y2); g.stroke();
+    } else if (it.kind === 'bead') {
+      const gg = g.createRadialGradient(it.x, it.y, 0, it.x, it.y, it.r * 4);
+      gg.addColorStop(0, rgba(WHITE, it.a)); gg.addColorStop(0.3, rgba(it.col, it.a * 0.6)); gg.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = gg; g.beginPath(); g.arc(it.x, it.y, it.r * 4, 0, 7); g.fill();
+    } else if (it.kind === 'glyph') {
+      g.strokeStyle = rgba(it.col, it.a); g.lineWidth = 1.2 * dpr; g.beginPath();
+      for (let i = 0; i <= it.sides; i++) { const a = it.rot + (i / it.sides) * Math.PI * 2; const x = it.x + Math.cos(a) * it.r, y = it.y + Math.sin(a) * it.r; i ? g.lineTo(x, y) : g.moveTo(x, y); }
+      g.stroke(); g.beginPath(); g.arc(it.x, it.y, it.r * 0.3, 0, 7); g.stroke();
+    } else if (it.kind === 'ring') {
+      const { rg, pts, vis, head } = it;
+      const N = pts.length - 1;
+      g.lineCap = 'round';
+      for (let pass = 0; pass < 2; pass++) { // 0 = back half, 1 = front half
+        for (let i = 1; i <= N; i++) {
+          const p = pts[i], q = pts[i - 1];
+          const front = (p[2] + q[2]) / 2 > 0;
+          if ((pass === 1) !== front) continue;
+          const depth = front ? 1 : 0.45;
+          const d = Math.abs(((i / N) - head + 1.5) % 1 - 0.5);
+          const glow = k * Math.max(0, 1 - d * 7);
+          const a = vis * depth * 0.6 + glow;
+          // ribbon: thick and thin along its length, with a soft glow underneath
+          const wv = 0.35 + 0.65 * Math.pow(0.5 + 0.5 * Math.sin((i / N) * 6.283 * 2 + T * 0.8 + rg.az), 1.5);
+          const lw = (0.9 + 1.6 * it.built + glow * 2) * dpr * p[3] * wv;
+          g.strokeStyle = rgba(rg.col, a * 0.16); g.lineWidth = lw * 6;
+          g.beginPath(); g.moveTo(q[0], q[1]); g.lineTo(p[0], p[1]); g.stroke();
+          g.strokeStyle = rgba(glow > 0.1 ? mixc(rg.col, WHITE, glow) : rg.col, a * (0.5 + 0.5 * wv));
+          g.lineWidth = lw;
+          g.beginPath(); g.moveTo(q[0], q[1]); g.lineTo(p[0], p[1]); g.stroke();
+        }
+      }
+    } else if (it.kind === 'ember') {
+      // a seed of light born from the core: soft bloom with a bright heart
+      const rr = S * it.r * 1.1, col = mixc(GOLD, CYAN, 1 - it.hot);
+      const gg = g.createRadialGradient(it.pos[0], it.pos[1], 0, it.pos[0], it.pos[1], rr);
+      gg.addColorStop(0, rgba(WHITE, it.a * 0.9)); gg.addColorStop(0.25, rgba(col, it.a * 0.5)); gg.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = gg; g.beginPath(); g.arc(it.pos[0], it.pos[1], rr, 0, 7); g.fill();
+    }
+  }
+
+  // motes: knowledge spiralling in while forging
+  if (k > 0.1 && now - lastMote > 25 / k) { motes.push({ a: Math.random() * 7, d: 2.1 + Math.random() * 0.6, h: (Math.random() - 0.5) * 0.9, sp: 0.5 + Math.random() * 0.6, trail: [] }); lastMote = now; }
+  for (let i = motes.length - 1; i >= 0; i--) {
+    const m = motes[i];
+    m.d -= dt * m.sp * (0.6 + k); m.a += dt * (1.6 / Math.max(0.15, m.d)); m.h *= 1 - dt * 1.5;
+    if (m.d < 0.08) { motes.splice(i, 1); continue; }
+    const q = proj([Math.cos(m.a) * m.d, Math.sin(m.a) * m.d, m.h], S);
+    m.trail.push([q[0], q[1]]); if (m.trail.length > 14) m.trail.shift();
+    const warm = 1 - sstep(0.1, 1.4, m.d);
+    const col = mixc(CYAN, GOLD, warm);
+    g.strokeStyle = rgba(col, 0.15 + 0.4 * warm); g.lineWidth = (0.8 + warm) * dpr;
+    g.beginPath(); m.trail.forEach((p, j) => (j ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]))); g.stroke();
+    g.fillStyle = rgba(mixc(col, WHITE, warm * 0.7), 0.5 + 0.5 * warm);
+    g.beginPath(); g.arc(q[0], q[1], (1.2 + warm * 1.8) * dpr, 0, 7); g.fill();
+  }
+
+  // bolts: filaments from the core to the inner ring while forging
+  if (k > 0.5 && now - lastBolt > 260 + Math.random() * 500) { bolts.push({ at: now, a: Math.random() * 7, seed: Math.random() * 100 }); lastBolt = now; }
+  for (let i = bolts.length - 1; i >= 0; i--) {
+    const b = bolts[i]; const age = (now - b.at) / 180; if (age > 1) { bolts.splice(i, 1); continue; }
+    const len = S * 0.62;
+    g.strokeStyle = rgba(mixc(CYAN, WHITE, 0.5), (1 - age) * 0.8); g.lineWidth = 1.2 * dpr;
+    g.beginPath(); g.moveTo(0, 0);
+    for (let j = 1; j <= 24; j++) { const t = j / 24; const jit = Math.sin(b.seed + t * 9 + T * 3) * S * 0.09 * t; g.lineTo(Math.cos(b.a) * len * t - Math.sin(b.a) * jit, Math.sin(b.a) * len * t * 0.7 + Math.cos(b.a) * jit); }
+    g.stroke();
+  }
+
+  // shockwaves on every heartbeat
+  for (let i = waves.length - 1; i >= 0; i--) {
+    const w = waves[i]; const age = (now - w.at) / (w.big ? 2200 : 1400); if (age > 1) { waves.splice(i, 1); continue; }
+    const r = S * (0.15 + age * (w.big ? 2.2 : 1.2));
+    g.strokeStyle = rgba(w.big ? GOLD : CYAN, (1 - age) * (w.big ? 0.35 : 0.22)); g.lineWidth = (1 - age) * 3 * dpr;
+    g.beginPath(); g.ellipse(0, 0, r, r * (0.42 + 0.58 * Math.abs(Math.cos(camPitch))), 0, 0, 7); g.stroke();
+  }
+
+  // ---- the star ----
+  const coreR = S * (0.085 + 0.03 * beat + 0.012 * breath + 0.02 * k);
+  // corona rays
+  g.save(); g.rotate(T * 0.1);
+  for (let i = 0; i < 7; i++) { // soft, uneven light shafts instead of ruled spokes
+    g.rotate(Math.PI * 2 / 7 + 0.05 * Math.sin(T * 0.4 + i));
+    const len = S * (0.45 + 0.45 * beat + 0.3 * k) * (0.7 + 0.5 * Math.sin(T * 0.5 + i * 1.9) ** 2);
+    const lg = g.createLinearGradient(0, 0, len, 0);
+    lg.addColorStop(0, rgba(GOLD, 0.16)); lg.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = lg; g.beginPath(); g.moveTo(0, -5 * dpr); g.lineTo(len, 0); g.lineTo(0, 5 * dpr); g.fill();
+  }
+  g.restore();
+  // horizontal lens streak
+  const streak = g.createLinearGradient(-S * 2.2, 0, S * 2.2, 0);
+  streak.addColorStop(0, 'rgba(0,0,0,0)'); streak.addColorStop(0.5, rgba(mixc(GOLD, WHITE, 0.5), 0.25 + 0.3 * beat)); streak.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = streak; g.fillRect(-S * 2.2, -1 * dpr, S * 4.4, 2 * dpr);
+  // glow layers
+  for (const [mul, col, a] of [[9, AMBER, 0.12 + 0.12 * beat], [4.5, GOLD, 0.45], [2, WHITE, 0.8]]) {
+    const gg = g.createRadialGradient(0, 0, 0, 0, 0, coreR * mul);
+    gg.addColorStop(0, rgba(col, a)); gg.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = gg; g.beginPath(); g.arc(0, 0, coreR * mul, 0, 7); g.fill();
+  }
+  g.fillStyle = rgba(WHITE, 1); g.beginPath(); g.arc(0, 0, coreR, 0, 7); g.fill();
+  // surface granules
+  g.fillStyle = rgba(GOLD, 0.5);
+  for (let i = 0; i < 14; i++) { const a = T * 0.6 + i * 2.4, rr = coreR * (0.3 + 0.55 * Math.abs(Math.sin(i * 1.7 + T * 0.4))); g.beginPath(); g.arc(Math.cos(a) * rr, Math.sin(a) * rr, coreR * 0.14, 0, 7); g.fill(); }
+
+  g.restore();
+  // vignette
+  g.globalCompositeOperation = 'source-over';
+  const vg = g.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.4, W / 2, H / 2, Math.max(W, H) * 0.8);
+  vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.65)');
+  g.fillStyle = vg; g.fillRect(0, 0, W, H);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

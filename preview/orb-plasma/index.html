@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JARVIS — Energy Orb</title>
+<style>
+  @property --a { syntax: '<angle>'; initial-value: 0deg; inherits: false; }
+  :root {
+    --bg: #03060d; --blue: #4da6ff; --deep: #0b3d91; --text: #f2f7ff; --muted: #9fb2c9;
+    --font: 'Segoe UI Variable Display', 'Segoe UI', 'Leelawadee UI', 'Noto Sans Thai', system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html { background: var(--bg); scroll-behavior: smooth; }
+  body { margin: 0; color: var(--text); font-family: var(--font); font-weight: 300; overflow-x: hidden;
+    background: radial-gradient(ellipse at 50% 30%, #07122a 0%, var(--bg) 60%); }
+  #gl { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; z-index: 0; }
+  #flash { position: fixed; inset: 0; pointer-events: none; z-index: 5; opacity: 0; mix-blend-mode: screen;
+    background: radial-gradient(circle at var(--fx, 50%) var(--fy, 50%), #fff 0%, rgba(150, 205, 255, .9) 18%, rgba(40, 110, 230, .45) 45%, rgba(3, 6, 13, 0) 75%); }
+  main { position: relative; z-index: 2; }
+
+  nav { position: fixed; top: 0; left: 0; right: 0; z-index: 4; display: flex; align-items: center; justify-content: space-between;
+    padding: 22px clamp(20px, 5vw, 64px); }
+  .logo { letter-spacing: .5em; font-weight: 300; font-size: 14px; color: var(--text); text-shadow: 0 0 14px rgba(77, 166, 255, .6); }
+  nav a { color: var(--muted); text-decoration: none; font-size: 14px; margin-left: 28px; transition: color .4s; }
+  nav a:hover { color: var(--text); }
+
+  section { min-height: 100vh; display: flex; flex-direction: column; justify-content: center; padding: 120px clamp(20px, 7vw, 120px); }
+  .hero { align-items: center; text-align: center; justify-content: flex-end; padding-bottom: 9vh; }
+  .eyebrow { color: var(--blue); letter-spacing: .45em; font-size: 12px; text-transform: uppercase; opacity: .85; }
+  h1, h2 { font-weight: 200; margin: .3em 0; text-shadow: 0 0 24px rgba(77, 166, 255, .35); letter-spacing: .01em; }
+  h1 { font-size: clamp(40px, 7vw, 92px); line-height: 1.08; }
+  h2 { font-size: clamp(30px, 4.4vw, 58px); line-height: 1.15; }
+  p { color: var(--muted); font-size: clamp(15px, 1.25vw, 18px); line-height: 1.8; max-width: 560px; }
+  .hero p { margin: 0 auto; }
+  .hero .eyebrow { margin-bottom: 8px; }
+  @media (min-width: 721px) { .hero .eyebrow { display: none; } }
+  .hero h1 { font-size: clamp(36px, 5vw, 70px); }
+  .row { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 34px; }
+  .hero .row { justify-content: center; }
+
+  /* glass with a light streak running round the border on hover */
+  .glass { position: relative; border: 1px solid rgba(77, 166, 255, .32); border-radius: 14px;
+    background: linear-gradient(160deg, rgba(20, 45, 90, .22), rgba(5, 12, 26, .18));
+    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+    box-shadow: 0 0 22px rgba(77, 166, 255, .10), inset 0 0 18px rgba(77, 166, 255, .05);
+    transition: border-color .6s, box-shadow .6s; }
+  .glass::before { content: ''; position: absolute; inset: -1px; border-radius: inherit; padding: 1px; pointer-events: none;
+    background: conic-gradient(from var(--a), transparent 0deg 290deg, rgba(77, 166, 255, .6) 330deg, #fff 350deg, transparent 360deg);
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude;
+    opacity: 0; transition: opacity .5s; }
+  .glass:hover { border-color: rgba(77, 166, 255, .55); box-shadow: 0 0 30px rgba(77, 166, 255, .22), inset 0 0 22px rgba(77, 166, 255, .08); }
+  .glass:hover::before { opacity: 1; animation: streak 2.2s linear infinite; }
+  @keyframes streak { to { --a: 360deg; } }
+
+  .btn { color: var(--text); font: inherit; font-size: 15px; letter-spacing: .06em; padding: 15px 30px; border-radius: 999px; cursor: pointer; text-decoration: none; }
+  .btn.ghost { border-color: rgba(159, 178, 201, .25); color: var(--muted); }
+
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 22px; margin-top: 46px; max-width: 980px; }
+  .card { padding: 30px 28px; }
+  .card h3 { font-weight: 300; font-size: 21px; margin: 18px 0 10px; }
+  .card p { font-size: 15px; margin: 0; }
+  .card .ico { width: 34px; height: 34px; }
+
+  .steps { margin-top: 40px; max-width: 640px; }
+  .step { display: grid; grid-template-columns: 60px 1fr; gap: 10px; padding: 22px 0; }
+  .step b { font-weight: 200; font-size: 30px; color: var(--blue); text-shadow: 0 0 16px rgba(77, 166, 255, .6); }
+  .step h3 { font-weight: 300; margin: 4px 0 6px; font-size: 20px; }
+  .step p { margin: 0; font-size: 15px; }
+  .step .ln { grid-column: 1 / -1; height: 1px; background: linear-gradient(90deg, rgba(77, 166, 255, .7), rgba(77, 166, 255, 0)); transform: scaleX(0); transform-origin: left; transition: transform 1.8s cubic-bezier(.22, .61, .36, 1) .3s; }
+  .in .ln { transform: scaleX(1); }
+
+  .cta { align-items: center; text-align: center; }
+  .cta p { margin: 0 auto; }
+  .cta .row { justify-content: center; }
+  footer { position: relative; z-index: 2; padding: 40px; text-align: center; color: #56677d; font-size: 13px; letter-spacing: .1em; }
+
+  /* flowing line dividers: a faint strand with a bright pulse travelling along it */
+  .divider { position: relative; z-index: 2; width: 100%; height: 120px; display: block; }
+  .divider path { fill: none; stroke-linecap: round; }
+  .divider .base { stroke: rgba(77, 166, 255, .16); stroke-width: 1; stroke-dasharray: 1600; stroke-dashoffset: 1600; transition: stroke-dashoffset 2.6s cubic-bezier(.22, .61, .36, 1); }
+  .divider.in .base { stroke-dashoffset: 0; }
+  .divider .pulse { stroke: #bfe0ff; stroke-width: 1.4; stroke-dasharray: 60 1540; animation: flow 7s linear infinite; filter: drop-shadow(0 0 4px #4da6ff); opacity: 0; transition: opacity 1s 1.5s; }
+  .divider.in .pulse { opacity: .9; }
+  @keyframes flow { from { stroke-dashoffset: 1600; } to { stroke-dashoffset: 0; } }
+
+  /* section reveal: slow fade, nothing bouncy */
+  .reveal > * { opacity: 0; transform: translateY(22px); transition: opacity 1.4s cubic-bezier(.22, .61, .36, 1), transform 1.4s cubic-bezier(.22, .61, .36, 1); }
+  .reveal.in > * { opacity: 1; transform: none; }
+  .reveal.in > *:nth-child(2) { transition-delay: .15s; } .reveal.in > *:nth-child(3) { transition-delay: .3s; } .reveal.in > *:nth-child(4) { transition-delay: .45s; }
+  .hero.reveal > * { transition-duration: 2s; }
+  .hero.reveal.in > * { transition-delay: 3.6s; } .hero.reveal.in > *:nth-child(2) { transition-delay: 3.8s; } .hero.reveal.in > *:nth-child(3) { transition-delay: 4s; } .hero.reveal.in > *:nth-child(4) { transition-delay: 4.2s; }
+
+  @media (max-width: 720px) {
+    nav a { display: none; }
+    .hero { justify-content: center; padding-bottom: 100px; }
+    section { padding: 100px 22px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    .reveal > *, .hero.reveal > * { opacity: 1 !important; transform: none !important; transition: none !important; }
+    .glass:hover::before { animation: none; }
+    .divider .pulse { animation: none; }
+    .step .ln { transition: none; transform: scaleX(1); }
+  }
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div id="flash"></div>
+<nav>
+  <div class="logo">JARVIS</div>
+  <div><a href="#abilities">ความสามารถ</a><a href="#how">วิธีทำงาน</a><a href="#start">เริ่มต้น</a></div>
+</nav>
+<main>
+  <section class="hero reveal" data-burst="0">
+    <div class="eyebrow">Personal Intelligence</div>
+    <h1>พลังงานที่คิด<br>ไปพร้อมกับคุณ</h1>
+    <p>ผู้ช่วยที่ฟังเสียงคุณ เข้าใจงาน และลงมือสร้างให้เสร็จ ตั้งแต่โค้ดไปจนถึงงานบนเว็บ</p>
+    <div class="row">
+      <a class="btn glass primary" href="#start">เริ่มคุยกับ JARVIS</a>
+      <a class="btn glass ghost" href="#abilities">ดูความสามารถ</a>
+    </div>
+  </section>
+
+  <svg class="divider reveal-line" viewBox="0 0 1600 120" preserveAspectRatio="none"><path class="base" d="M0,70 C260,10 420,110 700,60 S1180,10 1600,64"/><path class="pulse" d="M0,70 C260,10 420,110 700,60 S1180,10 1600,64"/></svg>
+
+  <section id="abilities" class="reveal">
+    <div class="eyebrow">Abilities</div>
+    <h2>รู้ลึก ทำจริง</h2>
+    <p>ทุกคำสั่งไหลผ่านแกนพลังงานเดียวกัน แล้วกลายเป็นผลงานที่จับต้องได้</p>
+    <div class="cards">
+      <div class="card glass">
+        <svg class="ico" viewBox="0 0 34 34" fill="none" stroke="#4da6ff" stroke-width="1"><path d="M4 22c6-14 10 6 14-6s8-4 12-8"/><circle cx="30" cy="8" r="2" fill="#cfe7ff" stroke="none"/></svg>
+        <h3>สั่งด้วยเสียง</h3><p>พูดภาษาไทยได้ตามธรรมชาติ ไม่ต้องจำคำสั่ง</p>
+      </div>
+      <div class="card glass">
+        <svg class="ico" viewBox="0 0 34 34" fill="none" stroke="#4da6ff" stroke-width="1"><path d="M6 10c8 0 6 14 14 14s6-14 10-14"/><circle cx="6" cy="10" r="2" fill="#cfe7ff" stroke="none"/></svg>
+        <h3>เขียนโค้ดให้</h3><p>แก้บั๊ก เพิ่มฟีเจอร์ ทดสอบ และย้อนกลับได้ทุกขั้น</p>
+      </div>
+      <div class="card glass">
+        <svg class="ico" viewBox="0 0 34 34" fill="none" stroke="#4da6ff" stroke-width="1"><path d="M4 17c5-9 9 9 13 0s9 9 13 0"/><circle cx="17" cy="17" r="2" fill="#cfe7ff" stroke="none"/></svg>
+        <h3>ทำงานบนเว็บ</h3><p>ค้นข้อมูลหลายเว็บพร้อมกัน เทียบราคา และกรอกฟอร์มแทนคุณ</p>
+      </div>
+    </div>
+  </section>
+
+  <svg class="divider reveal-line" viewBox="0 0 1600 120" preserveAspectRatio="none"><path class="base" d="M0,50 C300,110 520,0 820,60 S1300,110 1600,40"/><path class="pulse" d="M0,50 C300,110 520,0 820,60 S1300,110 1600,40"/></svg>
+
+  <section id="how" class="reveal">
+    <div class="eyebrow">How it works</div>
+    <h2>จากเสียง สู่ผลงาน</h2>
+    <div class="steps">
+      <div class="step"><b>01</b><div><h3>ฟัง</h3><p>เส้นพลังงานรวมตัวเข้าหาเสียงของคุณ</p></div><div class="ln"></div></div>
+      <div class="step"><b>02</b><div><h3>คิด</h3><p>ความรู้ไหลวนอยู่ในแกน เรียบเรียงเป็นแผน</p></div><div class="ln"></div></div>
+      <div class="step"><b>03</b><div><h3>สร้าง</h3><p>ปลดปล่อยออกมาเป็นงานที่เสร็จสมบูรณ์</p></div><div class="ln"></div></div>
+    </div>
+  </section>
+
+  <svg class="divider reveal-line" viewBox="0 0 1600 120" preserveAspectRatio="none"><path class="base" d="M0,64 C340,20 560,100 860,56 S1320,24 1600,70"/><path class="pulse" d="M0,64 C340,20 560,100 860,56 S1320,24 1600,70"/></svg>
+
+  <section id="start" class="cta reveal">
+    <div class="eyebrow">Begin</div>
+    <h2>พร้อมเมื่อคุณพร้อม</h2>
+    <p>แค่พูดว่า "จาร์วิส" แล้วเริ่มสร้างสิ่งต่อไปด้วยกัน</p>
+    <div class="row"><a class="btn glass primary" href="#start">เปิด JARVIS</a></div>
+  </section>
+</main>
+<footer>MEE JARVIS · ENERGY ORB PREVIEW</footer>
+
+<script type="importmap">
+{ "imports": {
+  "three": "/node_modules/three/build/three.module.js",
+  "three/addons/": "/node_modules/three/examples/jsm/"
+} }
+</script>
+<script type="module" src="./orb.js"></script>
+</body>
+</html>

@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="th"><head><meta charset="utf-8"><title>JARVIS orb - living light</title>
+<style>
+html,body{margin:0;height:100%;background:#03050c;overflow:hidden;font-family:sans-serif}
+canvas{display:block;width:100vw;height:100vh}
+#hud{position:fixed;left:0;right:0;bottom:22px;text-align:center;color:#8fb4d8;font-size:14px;letter-spacing:.04em;opacity:.75;user-select:none}
+#hud b{color:#cfe8ff}
+</style></head><body>
+<canvas id="c"></canvas>
+<div id="hud">สถานะ: <b id="st">พัก</b> &nbsp; | &nbsp; 1 พัก &nbsp; 2 ฟัง &nbsp; 3 คิด &nbsp; 4 พูด &nbsp; (คลิกเพื่อสลับ)</div>
+<script>
+const cv = document.getElementById('c'), g = cv.getContext('2d');
+let W, H, DPR;
+function resize() {
+  DPR = Math.min(2, window.devicePixelRatio || 1);
+  W = innerWidth; H = innerHeight;
+  cv.width = W * DPR; cv.height = H * DPR;
+  g.setTransform(DPR, 0, 0, DPR, 0, 0);
+}
+addEventListener('resize', resize); resize();
+
+const NAMES = ['พัก', 'ฟัง', 'คิด', 'พูด'];
+let mode = 0;
+const S = { l: 0, k: 0, v: 0 };            // smoothed listen / think / speak
+const setMode = (m) => { mode = m; document.getElementById('st').textContent = NAMES[m]; };
+addEventListener('keydown', (e) => { if (e.key >= '1' && e.key <= '4') setMode(+e.key - 1); else if (e.code === 'Space') setMode((mode + 1) % 4); });
+addEventListener('click', () => setMode((mode + 1) % 4));
+
+const rnd = (a, b) => a + Math.random() * (b - a);
+const lerp = (a, b, t) => a + (b - a) * t;
+
+// plankton: tiny lights drifting around the being
+const dust = Array.from({ length: 260 }, () => ({
+  a: rnd(0, 6.283), r: rnd(0.7, 2.6), sp: rnd(0.02, 0.12) * (Math.random() < .5 ? 1 : -1),
+  z: rnd(0.3, 1), ph: rnd(0, 6.283), wob: rnd(0, 6.283),
+}));
+// tendrils
+const TEND = Array.from({ length: 28 }, (_, i) => ({
+  a: (i / 28) * 6.283 + rnd(-.08, .08), len: rnd(0.9, 1.7), ph: rnd(0, 6.283),
+  sw: rnd(.5, 1.1), sp: rnd(.5, 1.0), pulse: rnd(0, 1), hue: rnd(0, 1),
+}));
+const pulses = [];  // traveling sparks on tendrils while thinking
+
+function blobR(th, t, R, amp, voice) {
+  return R * (1
+    + amp * (0.060 * Math.sin(3 * th + t * 0.9) + 0.045 * Math.sin(5 * th - t * 1.3) + 0.050 * Math.sin(2 * th + t * 0.6 + 1.2))
+    + voice * (0.10 * Math.sin(7 * th + t * 7) + 0.07 * Math.sin(4 * th - t * 9)));
+}
+function blobPath(cx, cy, t, R, amp, voice, wob) {
+  const N = 96;
+  g.beginPath();
+  for (let i = 0; i <= N; i++) {
+    const th = (i / N) * 6.283185 + wob;
+    const r = blobR(th, t, R, amp, voice);
+    const x = cx + Math.cos(th) * r, y = cy + Math.sin(th) * r;
+    i ? g.lineTo(x, y) : g.moveTo(x, y);
+  }
+  g.closePath();
+}
+
+let last = performance.now(), T = 0, voiceEnv = 0;
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now; T += dt;
+  const tl = [mode === 1, mode === 2, mode === 3];
+  S.l = lerp(S.l, tl[0] ? 1 : 0, dt * 2.5);
+  S.k = lerp(S.k, tl[1] ? 1 : 0, dt * 2.0);
+  S.v = lerp(S.v, tl[2] ? 1 : 0, dt * 3.0);
+  // fake speech envelope
+  const env = tl[2] ? Math.max(0, Math.sin(T * 9) * 0.5 + Math.sin(T * 5.3 + 1) * 0.35 + Math.sin(T * 2.1) * 0.3 + 0.1) : 0;
+  voiceEnv = lerp(voiceEnv, env, dt * 12);
+  const voice = voiceEnv * S.v;
+
+  const cx = W / 2, cy = H / 2 - 10;
+  const base = Math.min(W, H) * 0.17;
+  const breath = 1 + 0.045 * Math.sin(T * 1.1) + 0.02 * Math.sin(T * 2.3);
+  const R = base * breath * (1 - 0.14 * S.l + 0.05 * S.k + 0.10 * voice);
+  const amp = 1 + 1.3 * S.k + 0.5 * S.l;
+
+  // background
+  g.globalCompositeOperation = 'source-over';
+  g.fillStyle = '#03050c'; g.fillRect(0, 0, W, H);
+  const bg = g.createRadialGradient(cx, cy, 0, cx, cy, Math.max(W, H) * 0.7);
+  bg.addColorStop(0, `rgba(20,40,80,${0.35 + 0.15 * S.k})`);
+  bg.addColorStop(0.5, 'rgba(8,14,34,0.4)');
+  bg.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = bg; g.fillRect(0, 0, W, H);
+
+  g.globalCompositeOperation = 'lighter';
+
+  // wide aura
+  const aura = g.createRadialGradient(cx, cy, R * 0.6, cx, cy, R * 4.2);
+  aura.addColorStop(0, `rgba(60,170,255,${0.20 + 0.12 * S.k + 0.12 * voice})`);
+  aura.addColorStop(0.4, 'rgba(90,70,200,0.07)');
+  aura.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = aura; g.beginPath(); g.arc(cx, cy, R * 4.2, 0, 6.283); g.fill();
+
+  // plankton
+  for (const d of dust) {
+    d.a += d.sp * dt * (1 + 2 * S.k) ;
+    const pull = 1 - 0.28 * S.l - 0.12 * S.k;
+    const rr = R * d.r * pull * (1 + 0.06 * Math.sin(T * 0.7 + d.wob));
+    const x = cx + Math.cos(d.a) * rr * 1.25, y = cy + Math.sin(d.a) * rr * 0.9;
+    const tw = 0.5 + 0.5 * Math.sin(T * 1.6 + d.ph);
+    g.fillStyle = `rgba(${150 + 90 * d.z | 0},${200 + 40 * d.z | 0},255,${(0.12 + 0.5 * tw) * d.z})`;
+    g.beginPath(); g.arc(x, y, 0.6 + 1.5 * d.z * (0.5 + 0.5 * tw), 0, 6.283); g.fill();
+  }
+
+  // tendrils: soft flowing filaments, longer & branching while thinking
+  const reach = 1.0 + 0.9 * S.k - 0.35 * S.l + 0.25 * voice;
+  for (const td of TEND) {
+    const L = 22, seg = (R * 1.9 * td.len * reach) / L;
+    let ang = td.a + Math.sin(T * 0.12 + td.ph) * 0.3;
+    let r0 = blobR(ang, T, R, amp, voice) * 0.96;
+    let x = cx + Math.cos(ang) * r0, y = cy + Math.sin(ang) * r0;
+    let dir = ang;
+    const sway = (0.25 + 0.5 * S.k) * td.sw;
+    const pts = [[x, y]];
+    for (let i = 1; i <= L; i++) {
+      const u = i / L;
+      dir += Math.sin(T * td.sp * 1.4 - i * 0.42 + td.ph) * sway * 0.22 * (0.4 + u) + 0.012 * Math.sin(T * 0.3 + td.ph);
+      x += Math.cos(dir) * seg; y += Math.sin(dir) * seg;
+      pts.push([x, y]);
+    }
+    td.pts = pts;
+    const warm = td.hue < 0.3;
+    for (let i = 1; i <= L; i++) {
+      const u = i / L, fade = Math.pow(1 - u, 1.4);
+      const a = fade * (0.34 + 0.4 * S.k + 0.2 * voice);
+      g.strokeStyle = warm ? `rgba(255,${170 + 60 * (1 - u) | 0},140,${a})` : `rgba(${90 + 90 * (1 - u) | 0},${190 + 50 * (1 - u) | 0},255,${a})`;
+      g.lineWidth = Math.max(0.4, (1 - u) * (3.2 + 2 * S.k));
+      g.lineCap = 'round';
+      g.beginPath(); g.moveTo(pts[i - 1][0], pts[i - 1][1]); g.lineTo(pts[i][0], pts[i][1]); g.stroke();
+    }
+    // bead of light at the tip
+    const tip = pts[L];
+    g.fillStyle = `rgba(210,240,255,${0.18 + 0.4 * S.k})`;
+    g.beginPath(); g.arc(tip[0], tip[1], 1.2 + 1.6 * S.k, 0, 6.283); g.fill();
+  }
+  // thinking sparks run outward along tendrils (knowledge flowing)
+  if (S.k > 0.3 && Math.random() < dt * 22 * S.k) pulses.push({ t: TEND[(Math.random() * TEND.length) | 0], u: 0, v: rnd(0.5, 1.1), back: Math.random() < .5 });
+  for (let i = pulses.length - 1; i >= 0; i--) {
+    const p = pulses[i]; p.u += p.v * dt;
+    if (p.u >= 1 || !p.t.pts) { pulses.splice(i, 1); continue; }
+    const u = p.back ? 1 - p.u : p.u, f = u * (p.t.pts.length - 1), k = Math.floor(f), q = p.t.pts[k], q2 = p.t.pts[Math.min(k + 1, p.t.pts.length - 1)];
+    const x = lerp(q[0], q2[0], f - k), y = lerp(q[1], q2[1], f - k);
+    const gl = g.createRadialGradient(x, y, 0, x, y, 14);
+    gl.addColorStop(0, 'rgba(255,255,255,0.95)'); gl.addColorStop(0.25, 'rgba(140,220,255,0.55)'); gl.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = gl; g.beginPath(); g.arc(x, y, 14, 0, 6.283); g.fill();
+  }
+
+  // body: stacked translucent membranes
+  const layers = [
+    { s: 1.22, c: [40, 140, 255], a: 0.10, w: 0.0 },
+    { s: 1.10, c: [70, 120, 255], a: 0.13, w: 0.7 },
+    { s: 1.00, c: [130, 90, 255], a: 0.16, w: 1.4 },
+    { s: 0.86, c: [90, 190, 255], a: 0.20, w: 2.1 },
+    { s: 0.70, c: [255, 150, 200], a: 0.22, w: 2.8 },
+    { s: 0.52, c: [255, 190, 120], a: 0.26, w: 3.5 },
+  ];
+  for (const L of layers) {
+    const rr = R * L.s;
+    blobPath(cx, cy, T + L.w, rr, amp, voice, L.w * 0.3 + T * 0.05);
+    const gr = g.createRadialGradient(cx, cy, rr * 0.1, cx, cy, rr * 1.15);
+    const [r, gg, b] = L.c;
+    gr.addColorStop(0, `rgba(${r},${gg},${b},${L.a * 0.3})`);
+    gr.addColorStop(0.75, `rgba(${r},${gg},${b},${L.a})`);
+    gr.addColorStop(1, `rgba(${r},${gg},${b},0)`);
+    g.fillStyle = gr; g.fill();
+    g.strokeStyle = `rgba(${r},${gg},${b},${0.10 + 0.14 * S.k + 0.1 * S.l})`; g.lineWidth = 1.2; g.stroke();
+  }
+
+  // inner currents: slow swirling arcs inside the body
+  for (let i = 0; i < 7; i++) {
+    const a0 = T * (0.18 + i * 0.05) * (i % 2 ? 1 : -1) + i * 0.9, rr = R * (0.28 + i * 0.08);
+    g.strokeStyle = `rgba(190,225,255,${0.07 + 0.08 * S.k})`; g.lineWidth = 1.4;
+    g.beginPath(); g.arc(cx, cy, rr, a0, a0 + 1.3 + 0.5 * Math.sin(T * .5 + i)); g.stroke();
+  }
+
+  // heart of light
+  const hb = 0.5 + 0.5 * Math.pow(Math.max(0, Math.sin(T * 2.2)), 6);
+  const cr = R * (0.30 + 0.05 * hb + 0.10 * voice + 0.05 * S.k) * (1 - 0.1 * S.l);
+  const core = g.createRadialGradient(cx, cy, 0, cx, cy, cr * 2.6);
+  core.addColorStop(0, 'rgba(255,255,255,0.98)');
+  core.addColorStop(0.18, 'rgba(255,238,200,0.85)');
+  core.addColorStop(0.5, 'rgba(255,170,150,0.28)');
+  core.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = core; g.beginPath(); g.arc(cx, cy, cr * 2.6, 0, 6.283); g.fill();
+
+  // listening: soft rings drawn inward toward the being
+  if (S.l > 0.02) {
+    for (let i = 0; i < 4; i++) {
+      const p = ((T * 0.45 + i / 4) % 1), rr = R * (3.0 - 2.0 * p);
+      g.strokeStyle = `rgba(120,210,255,${0.22 * S.l * Math.sin(p * Math.PI)})`; g.lineWidth = 1.6;
+      g.beginPath(); g.arc(cx, cy, rr, 0, 6.283); g.stroke();
+    }
+  }
+  // speaking: ripples going outward
+  if (S.v > 0.02) {
+    for (let i = 0; i < 3; i++) {
+      const p = ((T * 0.5 + i / 3) % 1), rr = R * (1.2 + 2.2 * p);
+      g.strokeStyle = `rgba(255,190,150,${0.25 * S.v * (1 - p)})`; g.lineWidth = 2;
+      g.beginPath(); g.arc(cx, cy, rr, 0, 6.283); g.stroke();
+    }
+  }
+
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script></body></html>
