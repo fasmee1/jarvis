@@ -72,8 +72,12 @@ export class Speaker {
   /**
    * getContext: returns the app's shared AudioContext (falls back to a private one)
    * voiceFx(src): optional voice color chain → { out, dispose } (used when an item has fx)
+   * beforeRun(): called when a new run of speech begins; returns ms the voice must wait
+   *   (the Bento orb turns into its mask first). The wait overlaps synthesis.
    */
-  constructor({ onStart, onIdle, onLevel, onProblem, onPauseChange, getContext, voiceFx }) {
+  constructor({ onStart, onIdle, onLevel, onProblem, onPauseChange, getContext, voiceFx, beforeRun }) {
+    this.beforeRun = beforeRun || null;
+    this.leadUntil = 0; // performance.now() before which the run's first sound may not start
     this.onPauseChange = onPauseChange || (() => {});
     this.getContext = getContext || null;
     this.voiceFx = voiceFx || null;
@@ -152,7 +156,7 @@ export class Speaker {
     const item = { text, gen: this.gen, rate: this.rate, pitch: 1, fx: false, pause: PAUSE_SENTENCE };
     item.buf = p.then((b) => { item.dur = b.duration; return b; });
     item.buf.catch(() => {});
-    this.firstAt = performance.now();
+    if (!this.started && !this.queue.length && !this.sources.size) this._beginRun();
     this.flushed = true; // short phrase: no pre-buffering
     this.queue.push(item);
     this._pump();
@@ -171,7 +175,7 @@ export class Speaker {
       return;
     }
     const gen = this.gen;
-    const item = { text, gen, rate: opts.rate ?? this.rate, pitch: opts.pitch ?? 1, fx: !!opts.fx };
+    const item = { text, gen, rate: opts.rate ?? this.rate, pitch: opts.pitch ?? 1, fx: !!opts.fx, face: opts.face || null, shape: opts.shape || null };
     if (this.engine === 'winrt') {
       // Synthesize + decode right away (in parallel with whatever is playing).
       item.pause = /[.!?ฯ]$/.test(text.trim()) ? PAUSE_SENTENCE : PAUSE_PHRASE;
@@ -180,7 +184,7 @@ export class Speaker {
         .then((r) => this._decode(r))
         .then((b) => { item.dur = b.duration; return b; });
       item.buf.catch(() => {}); // handled in _pump
-      if (!this.started && !this.queue.length && !this.sources.size) this.firstAt = performance.now();
+      if (!this.started && !this.queue.length && !this.sources.size) this._beginRun();
       this.queue.push(item);
       this._pump();
       return;
@@ -302,7 +306,16 @@ export class Speaker {
     return trimSilence(c, await c.decodeAudioData(ab));
   }
 
+  /** A new run of speech: note when it began and how long the first sound must wait (beforeRun, ≤ 3 s). */
+  _beginRun() {
+    this.firstAt = performance.now();
+    let lead = 0;
+    try { lead = this.beforeRun ? Number(this.beforeRun()) || 0 : 0; } catch { lead = 0; }
+    this.leadUntil = this.firstAt + Math.max(0, Math.min(3000, lead));
+  }
+
   _resetRun() {
+    this.leadUntil = 0;
     this.playhead = 0;
     this.started = false;
     this.flushed = false;
@@ -335,6 +348,9 @@ export class Speaker {
         } catch (err) {
           this.onProblem('TTS_FAILED', err.message);
         }
+        if (gen !== this.gen) break;
+        // the first sound of a run waits for the lead (the mask must be fully formed first)
+        while (!this.started && performance.now() < this.leadUntil && gen === this.gen) await new Promise((r) => setTimeout(r, 20));
         if (gen !== this.gen) break;
         this.queue.shift();
         if (buf) this._schedule(item, buf);
@@ -389,7 +405,7 @@ export class Speaker {
         this.timers.add(t);
         return;
       }
-      this.onStart(item.text);
+      this.onStart(item.text, item);
     };
     let t = setTimeout(fire, Math.max(0, (at - now) * 1000));
     this.timers.add(t);
@@ -473,7 +489,7 @@ export class Speaker {
       u.lang = this.webVoice ? this.webVoice.lang : 'th-TH';
       u.rate = item.rate ?? this.rate;
       u.pitch = item.pitch ?? 1;
-      u.onstart = () => this.onStart(item.text);
+      u.onstart = () => this.onStart(item.text, item);
       u.onend = u.onerror = () => {
         clearInterval(this.keepAlive);
         resolve();

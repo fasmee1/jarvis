@@ -101,7 +101,7 @@ export async function runBoot({ home }) {
 function playBoot({ home }) {
   return new Promise((resolve) => {
     // calm also honours the app's own motion setting (HUD keeps its behaviour)
-    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches || (home.style === 'calm' && motionReduced());
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches || (home.style !== 'hud' && motionReduced());
     const firstOnly = bootPrefs.mode === 'first';
     const seen = pref(PREF.seen, '') === '1';
     const body = document.body;
@@ -124,7 +124,7 @@ function playBoot({ home }) {
     };
 
     // Short path: reduced motion, gsap missing, or "first launch only" already seen.
-    if (!gsap || reduced || (firstOnly && seen) || (home.style === 'hud' && getIntroMode() === 'off')) {
+    if (!gsap || reduced || (firstOnly && seen) || (home.style === 'hud' && getIntroMode() === 'off') || home.style === 'bento') { // bento: its own quiet CSS entrance (ui/bento.css)
       if (reduced) {
         sfx.powerOn();
         setTimeout(chimeOnly, 400);

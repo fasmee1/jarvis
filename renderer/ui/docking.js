@@ -74,7 +74,7 @@ export class Docking {
     this.listeners = new Set();
     // calm style (orbital): cards start hidden, one opens at a time, nothing is persisted
     // (the HUD keeps its own saved set in userDocked)
-    this.orbital = home.style === 'calm';
+    this.orbital = home.style !== 'hud'; // bento: same one-at-a-time cards, without satellites
     this.orbitOpen = new Set();
     this.seq = []; // timers of a running "open all" sequence
     this._buildLayers();

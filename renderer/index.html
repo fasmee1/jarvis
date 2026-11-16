@@ -18,6 +18,7 @@
   <link rel="stylesheet" href="ui/video-editor.css">
   <link rel="stylesheet" href="ui/hud.css">
   <link rel="stylesheet" href="ui/calm.css">
+  <link rel="stylesheet" href="ui/bento.css">
 </head>
 <body>
   <!-- HUD icon sprite (reference icons) -->
@@ -49,6 +50,12 @@
   <div id="home" class="home">
     <canvas id="grid-bg" class="layer-fill"></canvas>
     <canvas id="grid-fx" class="layer-fill"></canvas>
+    <!-- ============ BENTO style: the home screen is the particle sphere only (ui/bento.js, ui/bento.css); pages and menu use bento tiles ============ -->
+    <div id="bento" class="bento" hidden>
+      <div class="bt-drag" aria-hidden="true"></div>
+      <button class="bt-stage" type="button" data-go="talk-voice" title="คลิกเพื่อพูด (หรือ Ctrl+Space)" aria-label="พูดกับ JARVIS"></button>
+      <canvas id="bento-orb" class="bento-orb" aria-hidden="true"></canvas>
+    </div>
     <div id="stage" class="stage">
       <svg id="framing" class="stage-svg" viewBox="0 0 1920 1080" aria-hidden="true"></svg>
       <svg id="leaders" class="stage-svg" viewBox="0 0 1920 1080" aria-hidden="true"></svg>
@@ -293,8 +300,8 @@
   <label class="model-pick" title="โมเดลของ Claude — เปลี่ยนแล้วบทสนทนาเดิมยังอยู่ (หรือพูดว่า &quot;เปลี่ยนโมเดลเป็น sonnet&quot;)">
     <span class="mono">MODEL</span>
     <select id="home-model" aria-label="เลือกโมเดลของ Claude">
-      <option value="">DEFAULT</option>
-      <option value="claude-fable-5-1">FABLE 5.1</option>
+      <option value="">AUTO</option>
+      <option value="claude-fable-5-2">FABLE 5.2</option>
       <option value="claude-opus-5-5">OPUS 5.5</option>
       <option value="claude-sonnet-5-5">SONNET 5.5</option>
       <option value="claude-haiku-5-5">HAIKU 5.5</option>
@@ -789,6 +796,7 @@
           <select id="ui-style">
             <option value="hud">HUD — โฮโลแกรม teal/ส้ม มุมตัด เรืองแสง</option>
             <option value="calm">Calm — โฮโลแกรมน้ำเงินเข้ม แกนพลังงาน 3D และวงโคจร</option>
+            <option value="bento">Bento — ขาวดำ หน้าหลักมีแค่ทรงกลมอนุภาค เมนูและหน้าต่าง ๆ จัดเป็นกริดกล่อง</option>
           </select>
         </label>
         <label>อนิเมชั่น (motion)

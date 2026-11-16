@@ -2,6 +2,7 @@
 // (a fixed allow-list of IPC channels). It never runs commands itself.
 
 import { Home } from './ui/home.js';
+import { WaitTalk } from './ui/wait-talk.js';
 import { buildQuestionForm } from './approval/question-form.js';
 import { Sections } from './ui/sections.js';
 import { getStyle, getMotion, setStyle, setMotion, onStyleChange } from './ui/style-mode.js';
@@ -75,6 +76,26 @@ const S = {
 let hands = null; // hands-free controller (set up below)
 // the orb only mirrors state; levels: mic while listening, the voice while speaking
 const orbBridge = new OrbBridge(api, { level: () => (S.speaking ? speaker.level() : Math.min(1, S.micLevel * 8)) });
+let faceId = 0;
+// while the user waits: "สักครู่นะครับ" at 5 s, "ขออีกแปป..." at 15 s, and an apology before a late answer
+const waitTalk = new WaitTalk({
+  say: (text) => {
+    if (S.voiceMuted || S.muteThisTurn) return;
+    speaker.enqueue(text);
+    speaker.flush();
+  },
+});
+/** A feeling on the particle mask, here and on the Floating Orb. */
+function showFace(name) {
+  home.express(name);
+  orbBridge.set({ face: name, faceId: ++faceId });
+}
+let shapeId = 0;
+/** A picture made of the particles ([[shape:pencil]]), here and on the Floating Orb. */
+function showShape(name) {
+  home.showShape(name);
+  orbBridge.set({ shape: String(name).slice(0, 24), shapeId: ++shapeId });
+}
 let resultViewer = null; // Result Viewer (set up below)
 let webViewer = null; // Web Viewer (set up below)
 let talk = null; // Conversation popup (set up below)
@@ -909,8 +930,14 @@ const speaker = new Speaker({
   // share the sound engine's AudioContext (one context for the whole app)
   getContext: () => sfx.context(),
   voiceFx: (src) => sfx.voiceFx(src),
+  // Bento: the orb becomes the mask before the first word is heard
+  beforeRun: () => home.speakLead(),
   onPauseChange: (p) => { sfx.held = p; },
-  onStart: () => {
+  onStart: (text, item) => {
+    // the face: a feeling Claude picked for this sentence, or small automatic gestures
+    if (item && item.face) showFace(item.face);
+    else home.cue(text);
+    if (item && item.shape) showShape(item.shape);
     if (!S.speaking) {
       S.speaking = true;
       refreshState();
@@ -937,29 +964,9 @@ const speaker = new Speaker({
   },
 });
 
-// Thinking filler: when the answer has not started after FILLER_MS, say a short polite line (same voice as the answers,
-// prepared ahead so it starts at once). Never the local Windows voice: if that is all there is, no filler.
-const FILLER_TEXT = 'ขออนุญาตขอเวลาคิดสักครู่นะครับ';
-const FILLER_MS = 1500;
-function cancelFiller() {
-  clearTimeout(S.fillerTimer);
-  S.fillerTimer = null;
-}
-function armFiller() {
-  cancelFiller();
-  if (!speaker.cache.has(FILLER_TEXT)) speaker.preload(FILLER_TEXT).catch(() => {}); // the startup try failed (Edge was down): try again for next time
-  S.fillerTimer = setTimeout(() => {
-    S.fillerTimer = null;
-    const quiet = S.busy && !S.speaking && !S.turnSpokenChars && !S.voiceMuted && !S.muteThisTurn
-      && !S.listening && !S.approvals.length && S.coreState !== 'AWAITING_APPROVAL';
-    if (quiet) speaker.sayCached(FILLER_TEXT);
-  }, FILLER_MS);
-}
-
 async function setupTts() {
   const r = await speaker.detect();
   speaker.setRate(S.settings.ttsRate);
-  speaker.preload(FILLER_TEXT).catch(() => {});
   const label = r.engine === 'none' ? 'TTS: ไม่มีเสียงไทย' : `TTS: ${r.engine === 'winrt' ? 'Windows OneCore' : 'speechSynthesis'} · ${r.voice}`;
   $('tts-engine').textContent = label;
   home.tts(null, { speaking: false, engine: r.engine });
@@ -2162,7 +2169,7 @@ function wireSettings() {
   try { quality = localStorage.getItem('jarvis.quality') || 'high'; } catch { /* storage unavailable */ }
   $('ui-quality').value = quality;
   home.setQuality(quality);
-  // style mode (hud | calm) and motion (auto | full | reduced): see ui/style-mode.js
+  // style mode (hud | calm | bento) and motion (auto | full | reduced): see ui/style-mode.js
   $('ui-style').value = getStyle();
   $('ui-motion').value = getMotion();
   $('ui-intro').value = getIntroMode();
@@ -2599,7 +2606,7 @@ function wireEvents() {
       setBuildRunning(t.buildStartedAt);
     }
     resultViewer.startTurn();
-    armFiller();
+    waitTalk.start();
     S.stepInfo = null;
     S.turnSpokenChars = 0;
     curMsg = null;
@@ -2647,6 +2654,7 @@ function wireEvents() {
     addSystemMsg(b.text);
   });
   api.on('turn:result', (r) => {
+    waitTalk.stop();
     const m = ensureAssistant();
     const u = r.usage || {};
     const tokens = (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0);
@@ -2672,7 +2680,6 @@ function wireEvents() {
       recordLatency({ ...S.lat });
     }, 1500);
     if (r.isError) resultViewer.fail(r.resultText || 'โหลดไม่สำเร็จ');
-    cancelFiller();
     resultViewer.endTurn(S.replyText);
     orbBridge.set({ reply: (S.replyText || r.resultText || '').slice(0, 800), replyDone: true });
     curMsg = null;
@@ -2681,17 +2688,22 @@ function wireEvents() {
     if (r.isError) sfx.error();
     else sfx.done();
   });
-  api.on('tts:segment', ({ text }) => {
-    cancelFiller();
-    if (S.muteThisTurn || S.voiceMuted) return;
+  api.on('tts:segment', ({ text, face, shape }) => {
+    const sorry = waitTalk.answer(); // the first words of the answer: stop the wait lines
+    // not spoken: the feeling still shows now
+    if (S.muteThisTurn || S.voiceMuted) { if (face) showFace(face); if (shape) showShape(shape); return; }
     // results are on screen: say the short summary, not everything
-    if (resultViewer.turn && resultViewer.turn.hadResult && S.turnSpokenChars > 320) return;
+    if (resultViewer.turn && resultViewer.turn.hadResult && S.turnSpokenChars > 320) { if (face) showFace(face); if (shape) showShape(shape); return; }
     S.turnSpokenChars = (S.turnSpokenChars || 0) + text.length;
     if (speaker.engine !== 'none') S.segTotal++;
-    speaker.enqueue(text);
+    else { if (face) showFace(face); if (shape) showShape(shape); }
+    if (sorry) speaker.enqueue(sorry);
+    speaker.enqueue(text, { face, shape });
   });
+  api.on('face', ({ name }) => showFace(name));
+  api.on('shape', ({ name }) => showShape(name));
   api.on('tts:announce', ({ text }) => { if (S.voiceMuted) return; speaker.enqueue(text); speaker.flush(); });
-  api.on('tts:stop', () => speaker.stop());
+  api.on('tts:stop', () => { waitTalk.stop(); speaker.stop(); });
   api.on('tts:flush', () => speaker.flush());
   api.on('approval:request', onApprovalRequest);
   api.on('approval:close', onApprovalClose);
@@ -2742,10 +2754,12 @@ function wireDom() {
   };
   $('home-model').onchange = async (e) => {
     const model = e.target.value;
-    const r = await saveSetting({ model });
+    // AUTO (empty) also turns the auto pick back on (a spoken model change turns it off)
+    const r = await saveSetting(model ? { model } : { model: '', autoModel: true });
     if (!r.ok) return applyModel(S.settings.model);
     applyModel(model);
-    notice(S.busy ? `จะเปลี่ยนเป็น ${model || 'DEFAULT'} หลังตอบรอบนี้เสร็จ` : `เปลี่ยนโมเดลเป็น ${model || 'DEFAULT'} แล้ว — บทสนทนาเดิมยังอยู่`, 'info', null, 4000);
+    const name = model || 'AUTO (เลือกตามประเภทงาน)';
+    notice(S.busy ? `จะเปลี่ยนเป็น ${name} หลังตอบรอบนี้เสร็จ` : `เปลี่ยนโมเดลเป็น ${name} แล้ว — บทสนทนาเดิมยังอยู่`, 'info', null, 4000);
   };
   $('perm-mode').onchange = async (e) => {
     const mode = e.target.value;

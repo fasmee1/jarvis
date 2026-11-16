@@ -6,6 +6,7 @@ const { pathToFileURL } = require('url');
 
 const { SettingsStore, defaults: settingDefaults } = require('./lib/settings');
 const { JarvisCore } = require('./lib/jarvis-core');
+const { EXPRESSIONS } = require('./lib/expression');
 const { MemoryStore } = require('./lib/memory');
 const { ReminderStore } = require('./lib/reminders');
 const { PttTracker } = require('./lib/ptt');
@@ -43,6 +44,8 @@ const { WakeAssets } = require('./lib/installer/wake-assets');
 const { pcm16ToWav } = require('./lib/stt/wav');
 const { trayIconPng } = require('./lib/tray-icon');
 const webReader = require('./lib/web/reader');
+const { PcDriver } = require('./lib/pc/driver');
+const { PcAgent } = require('./lib/pc/agent');
 const { WebBrowser } = require('./lib/web/browser');
 const { WebPermissions } = require('./lib/web/permissions');
 const { resolveSite } = require('./lib/web/web-utils');
@@ -163,6 +166,30 @@ let webAgent = null; // what Claude's web tools do: the JARVIS browser or real C
 let chrome = null; // real Chrome with its own profile, for tasks that need an account
 let overlay = null; // frame + status chip while Claude drives the screen or Chrome (lib/web/overlay.js)
 let overlayAside = false; // JARVIS's window was open when the work began: it stepped aside, the orb waits in the corner, the status is at top centre
+// Computer control (mcp__jarvis__pc_*): while JARVIS uses the mouse and keyboard its window gets out of the
+// way and the orb waits in the bottom-left corner; afterwards both come back.
+const pcDriver = new PcDriver();
+let pcAside = false;
+const pcAgent = new PcAgent({
+  driver: pcDriver,
+  onStart: () => {
+    pcAside = !!win && !win.isDestroyed() && win.isVisible() && !win.isMinimized();
+    if (win && !win.isDestroyed()) {
+      if (win.isFullScreen()) win.setFullScreen(false);
+      win.minimize();
+    }
+    if (orb) {
+      orb.show({ force: true });
+      orb.park(screen.getPrimaryDisplay().workArea, 'left');
+    }
+  },
+  onStop: () => {
+    if (orb) orb.unpark();
+    if (pcAside) restoreMain();
+    pcAside = false;
+  },
+});
+const pcToolsCall = (req) => pcAgent.call(req);
 const webToolsCall = (req) => (webAgent ? framedWebCall(webAgent, () => overlay)(req) : Promise.resolve({ ok: false, error: 'เบราว์เซอร์ของ JARVIS ยังไม่พร้อมใช้งาน' }));
 let orb = null; // Floating Orb (shown while the main window is minimized)
 let approvalWin = null; // permission popup in the middle of the desktop (while the main window is minimized)
@@ -988,11 +1015,13 @@ function registerIpc() {
     for (const [k, x] of Object.entries(p)) {
       if (k === 'state') out[k] = v.oneOf(x, ORB_STATES, 'state');
       else if (['hf', 'micOff', 'voiceMuted', 'replyDone', 'result'].includes(k)) out[k] = v.bool(x, k);
-      else if (k === 'style') out[k] = v.oneOf(x, ['hud', 'calm'], 'style');
+      else if (k === 'style') out[k] = v.oneOf(x, ['hud', 'calm', 'bento'], 'style');
+      else if (k === 'face') out[k] = v.oneOf(x, EXPRESSIONS, 'face');
+      else if (k === 'shape') out[k] = v.str(x, 24, k);
       else if (k === 'transcript') out[k] = v.str(x, 500, k);
       else if (k === 'reply') out[k] = v.str(x, 800, k);
       else if (k === 'attention' || k === 'error') out[k] = v.str(x, 300, k);
-      else if (k === 'errorId' || k === 'typeId') out[k] = v.num(x, k, { min: 0 });
+      else if (k === 'errorId' || k === 'typeId' || k === 'faceId' || k === 'shapeId') out[k] = v.num(x, k, { min: 0 });
       else throw new Error('IPC input ไม่ถูกต้อง: ' + k);
     }
     if (mainCrashed) return { ok: true };
@@ -1610,6 +1639,7 @@ app.whenReady().then(async () => {
     trash: (p) => shell.trashItem(p), // undo moves files Claude created to the Recycle Bin
     webTools: webToolsCall,
     googleTools: googleToolsCall,
+    pcTools: pcToolsCall, // the main conversation only: background projects never drive the mouse
   });
   await core.init();
   projects = new ProjectManager({
@@ -1779,6 +1809,7 @@ app.on('before-quit', () => { if (approvalWin) approvalWin.quitting = true; });
 app.on('will-quit', () => {
   if (overlay) { overlay.stop(); overlay.view.destroy(); }
   if (chrome) chrome.stop().catch(() => {});
+  pcDriver.stop();
   globalShortcut.unregisterAll();
   stopPttHook();
   screenWatch.stop('quit', { silent: true });

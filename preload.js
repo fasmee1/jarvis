@@ -173,6 +173,8 @@ const EVENTS = [
   'tts:announce',
   'tts:stop',
   'tts:flush',
+  'face',
+  'shape',
   'ptt',
   'ptt:down',
   'ptt:up',

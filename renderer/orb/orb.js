@@ -1,6 +1,9 @@
 // Floating Orb page. Mirrors the main window's state (sent through main) and
 // sends commands back. No audio runs here.
 
+import { ParticleCore } from '../ui/particle-core.js';
+import { BENTO_POINTS } from '../ui/bento.js';
+
 const orb = window.orb;
 const $ = (id) => document.getElementById(id);
 const O = $('orb');
@@ -170,8 +173,64 @@ function holoOff() {
   c.replaceWith(fresh);
 }
 function syncHoloStyle() {
-  if (document.documentElement.dataset.style === 'calm') holoOn();
+  const style = document.documentElement.dataset.style;
+  if (style === 'calm') holoOn();
   else holoOff();
+  if (style === 'bento') ptsOn();
+  else ptsOff();
+}
+
+// ---------- bento style: the particle sphere (same module as the main window, ui/particle-core.js) ----------
+// 50,000 dots on a dark lens; falls back to the glass orb without WebGL.
+const PT_STATE = { idle: 'STANDBY', listening: 'LISTENING', thinking: 'THINKING', speaking: 'SPEAKING', muted: 'STANDBY', error: 'ERROR' };
+const ORB_POINTS = BENTO_POINTS; // 50,000: same sphere as the main window
+let pts = null;
+let ptsRaf = 0;
+let ptsLast = 0;
+
+function ptsRunning() { return !!pts && shown && !O.classList.contains('faded'); }
+function ptsLoop(t) {
+  ptsRaf = 0;
+  if (!ptsRunning()) return;
+  const dt = Math.min(0.1, Math.max(0, (t - (ptsLast || t)) / 1000));
+  ptsLast = t;
+  pts.frame(t, dt);
+  ptsRaf = requestAnimationFrame(ptsLoop);
+}
+function syncPts() {
+  if (pts) pts.setState(PT_STATE[st.state] || 'STANDBY');
+  if (ptsRunning() && !ptsRaf) { ptsLast = 0; ptsRaf = requestAnimationFrame(ptsLoop); }
+}
+/** The canvas follows the orb size (CSS); the sphere fills ~84% of the orb. */
+function placePts() {
+  if (!pts) return;
+  pts.resize();
+  const c = $('pts');
+  pts.place(c.clientWidth / 2, c.clientHeight / 2, orbSize * 0.42);
+}
+function ptsOn() {
+  if (pts) return;
+  try {
+    pts = new ParticleCore($('pts'), { points: ORB_POINTS, dotPx: 1.2, mask: true, reduced: reducedMotion });
+  } catch (err) {
+    console.warn('[orb] WebGL unavailable, keeping the glass orb:', err && err.message);
+    return;
+  }
+  pts.onLost = ptsOff;
+  O.classList.add('pts-on');
+  placePts();
+  syncPts();
+}
+function ptsOff() {
+  O.classList.remove('pts-on');
+  cancelAnimationFrame(ptsRaf);
+  ptsRaf = 0;
+  if (!pts) return;
+  const p = pts;
+  pts = null;
+  try { p.dispose(); } catch { /* already gone */ }
+  const c = $('pts');
+  c.replaceWith(c.cloneNode(false)); // a lost context cannot be reopened on the same canvas
 }
 
 // ---------- layout from main ----------
@@ -296,18 +355,23 @@ function armHide() {
 function applyState() {
   const s = st.state;
   for (const k of ['idle', 'listening', 'thinking', 'speaking', 'muted', 'error']) O.classList.toggle(k, s === k);
-  if (s !== 'listening' && s !== 'speaking') O.style.setProperty('--lv', '0');
+  if (s !== 'listening' && s !== 'speaking') { O.style.setProperty('--lv', '0'); if (pts) pts.setSignals({ level: 0 }); }
   O.classList.toggle('active', s !== 'idle' || !!mode);
   refreshFade();
   armHide();
   syncPanel();
   syncHolo();
+  syncPts();
 }
 
 orb.on('orb:state', (p) => {
-  if (p.style) { document.documentElement.dataset.style = p.style; syncHoloStyle(); } // hud | calm, same as the main window
+  if (p.style) { document.documentElement.dataset.style = p.style; syncHoloStyle(); } // hud | calm | bento, same as the main window
   const fresh = (k) => k in p && p[k] && p[k] !== st[k];
   if (fresh('transcript') || fresh('reply') || fresh('attention')) want.reply = true;
+  // a feeling Claude picked ([[face:...]]): shown on the particle mask
+  if (fresh('faceId') && (p.face || st.face) && pts && pts.express) pts.express(p.face || st.face);
+  // a picture Claude picked ([[shape:...]]): the particles form it for a few seconds
+  if (fresh('shapeId') && (p.shape || st.shape) && pts && pts.showShape) pts.showShape(p.shape || st.shape);
   Object.assign(st, p);
   if (st.errorId && st.errorId !== lastErrorId && st.error) {
     lastErrorId = st.errorId;
@@ -338,6 +402,7 @@ orb.on('orb:level', (v) => {
     const lv = Math.max(0, Math.min(1, Number(v) || 0));
     O.style.setProperty('--lv', lv.toFixed(3));
     if (holo) holo.setSignals({ level: lv });
+    if (pts) pts.setSignals({ level: lv });
   }
 });
 
@@ -345,6 +410,7 @@ orb.on('orb:config', (c) => {
   document.documentElement.style.setProperty('--s', `${c.size}px`);
   orbSize = c.size;
   if (holo) holo.resize(orbSize / 720);
+  requestAnimationFrame(placePts); // after the CSS size applies
   autoFade = !!c.autoFade;
   refreshFade();
 });
@@ -370,6 +436,7 @@ function refreshFade() {
   cancel('fade');
   syncIco();
   syncHolo();
+  syncPts();
   if (!autoFade || !shown) return;
   if (st.state !== 'idle' || hover || mode || dragging) return;
   later('fade', FADE_MS, () => { O.classList.add('faded'); syncIco(); });

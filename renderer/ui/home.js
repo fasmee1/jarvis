@@ -11,6 +11,9 @@ import { Cards } from './cards.js';
 import { Ticks } from './ticks.js';
 import { Docking } from './docking.js';
 import { OrbitLayer } from './orbits.js';
+import { ParticleCore } from './particle-core.js';
+import { Bento, dotFor, BENTO_POINTS } from './bento.js';
+import { STYLES } from './style-mode.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -25,11 +28,15 @@ export function formatElapsed(ms) {
   return h ? `${h}:${p(m)}:${p(t % 60)}` : `${m}:${p(t % 60)}`;
 }
 
-/** One handle for the reactors (calm canvas + WebGL holo core / HUD svg): state goes to all, drawing only to the active one. */
+const normStyle = (s) => (STYLES.includes(s) ? s : 'calm');
+
+/** One handle for the reactors (calm canvas + WebGL holo core / HUD svg / bento particle sphere): state goes to all, drawing only to the active one. */
 class CoreSwitch {
-  constructor(calm, hud) {
+  constructor(calm, hud, bento) {
     this.calm = calm;
     this.hud = hud;
+    this.bento = bento; // bento layer: owns the sphere canvas and where the sphere sits
+    this.particles = null; // bento style: ui/particle-core.js, created on use
     this.active = calm;
     this.holo = null; // calm style: vendor/holo-core.min.js, loaded on first use
     this.intro = null; // calm boot intro progress (ui/calm-intro.js), handed to the holo core each frame
@@ -44,6 +51,7 @@ class CoreSwitch {
         this.calm[m](...a);
         this.hud[m](...a);
         if (this.holo && this.holo[m]) this.holo[m](...a);
+        if (this.particles && this.particles[m]) this.particles[m](...a);
       };
     }
     const setState = this.setState;
@@ -53,10 +61,18 @@ class CoreSwitch {
   }
 
   get quality() { return this.calm.quality; }
-  set quality(q) { this.calm.quality = q; this.hud.setQuality(q); if (this.holo) this.holo.setQuality(q); }
+  set quality(q) { this.calm.quality = q; this.hud.setQuality(q); if (this.holo) this.holo.setQuality(q); if (this.particles) this.particles.setQuality(q); }
   get mini() { return this.calm.mini; }
   set mini(v) { this.calm.mini = v; }
   frame(now, dt) {
+    if (this.particles && this.active === this.particles) {
+      const o = this.bento.tick(dt, this.last.reduced);
+      if (o) {
+        this.particles.place(o.x, o.y, o.r);
+        this.particles.dotPx = dotFor(o.r); // smaller dots on the small (docked) sphere
+      }
+      this.particles.resize();
+    }
     this.active.frame(now, dt);
     if (!this.holo || this.active !== this.calm) return;
     const B = this.calm.boot;
@@ -69,9 +85,17 @@ class CoreSwitch {
     const v = Math.round((this.holo.voice || 0) * 30) / 30;
     if (v !== this._vl) { this._vl = v; this.mark.style.setProperty('--vl', v.toFixed(3)); }
   }
+  /** Bento: ms until the mask is whole (the voice waits for it); 0 for the other reactors. */
+  /** Show a feeling on the particle mask (bento only). */
+  express(name) { if (this.particles && this.active === this.particles) this.particles.express(name); }
+  /** A sentence starts being spoken: small automatic gestures on the mask. */
+  cue(text) { if (this.particles && this.active === this.particles) this.particles.cue(text); }
+  /** Turn the particles into a picture for a few seconds (bento only). */
+  showShape(name) { if (this.particles && this.active === this.particles) this.particles.showShape(name); }
+  speakLead() { return this.particles && this.active === this.particles ? this.particles.intend() : 0; }
   beginBoot(order) { return this.calm.beginBoot(order); }
   endBoot() { this.calm.endBoot(); }
-  setReduced(on) { this.last.reduced = !!on; this.calm.setReduced(on); this.hud.setReduced(on); if (this.holo) this.holo.setReduced(on); }
+  setReduced(on) { this.last.reduced = !!on; this.calm.setReduced(on); this.hud.setReduced(on); if (this.holo) this.holo.setReduced(on); if (this.particles) this.particles.setReduced(on); }
   setStyle(style) { this.calm.setStyle(style); }
   use(style) {
     this.active = style === 'hud' ? this.hud : this.calm;
@@ -79,6 +103,35 @@ class CoreSwitch {
     this.calm.canvas.hidden = style !== 'calm';
     if (style === 'calm') this._holoOn();
     else this._holoOff();
+    this.bento.setActive(style === 'bento');
+    if (style === 'bento') this._particlesOn();
+    else this._particlesOff();
+  }
+
+  /** Bento: the particle sphere; without WebGL the layout still shows. */
+  _particlesOn() {
+    if (!this.particles) {
+      try {
+        this.particles = new ParticleCore(document.getElementById('bento-orb'), { quality: this.calm.quality, reduced: this.last.reduced, points: BENTO_POINTS, dotPx: dotFor(400), mask: true, rain: true });
+      } catch (err) {
+        console.warn('[particles] WebGL unavailable:', err && err.message);
+        this.active = { frame() {} };
+        return;
+      }
+      this.particles.onLost = () => { this._particlesOff(); this.active = { frame() {} }; };
+      this.particles.setState(this.last.state);
+    }
+    this.active = this.particles;
+  }
+
+  _particlesOff() {
+    if (!this.particles) return;
+    const p = this.particles;
+    this.particles = null;
+    try { p.dispose(); } catch { /* already gone */ }
+    // a lost context cannot be reopened on the same element
+    const old = document.getElementById('bento-orb');
+    old.replaceWith(old.cloneNode(false));
   }
 
   /** Load the WebGL core; without WebGL the 2D calm reactor stays as it is. */
@@ -127,7 +180,8 @@ export class Home {
     this.grid = new Grid($('grid-bg'), $('grid-fx'));
     this.calmCore = new Core($('core'));
     this.hud = new HudReactor($('core-wrap'));
-    this.core = new CoreSwitch(this.calmCore, this.hud);
+    this.bento = new Bento();
+    this.core = new CoreSwitch(this.calmCore, this.hud, this.bento);
     this.backdrop = new HudBackdrop();
     this.ticks = new Ticks($('core-wrap'), $('core'));
     this.cards = new Cards({ container: $('cards'), leaders: $('leaders'), framing: $('framing'), core: this.core, tip: $('card-tip'), onOpen, onClose: (id) => this.docking && this.docking.close(id) });
@@ -145,7 +199,7 @@ export class Home {
     $('core-hit').addEventListener('click', () => onCoreClick());
     addEventListener('resize', () => this.resize());
     this._idle();
-    this._applyStyle(document.documentElement.dataset.style === 'calm' ? 'calm' : 'hud', true);
+    this._applyStyle(normStyle(document.documentElement.dataset.style || 'hud'), true);
     this.resize();
     this.docking = new Docking(this);
     this.docking.onChange(() => {
@@ -165,9 +219,9 @@ export class Home {
     this.grid.quality = this.quality;
   }
 
-  /** 'hud' | 'calm' (ui/style-mode.js): the reactor and the background redraw in the new look. */
+  /** 'hud' | 'calm' | 'bento' (ui/style-mode.js): the reactor and the background redraw in the new look. */
   setStyle(style) {
-    const next = style === 'hud' ? 'hud' : 'calm';
+    const next = normStyle(style);
     if (next === this.style) return;
     this._applyStyle(next, false);
   }
@@ -181,7 +235,7 @@ export class Home {
     this.backdrop.setActive(style === 'hud');
     // orbital cards in calm: leaders end on the moving satellites; the dock state is per session
     this.cards.nodeAt = style === 'calm' ? (id) => this.orbit.pointOf(id) : null;
-    if (this.docking) this.docking.setOrbital(style === 'calm');
+    if (this.docking) this.docking.setOrbital(style !== 'hud'); // bento: one card at a time, no satellites
     this.hud.onParallax = (px, py) => {
       this.backdrop.parallax(px, py);
       for (const c of this.cards.cards.values()) c.el.style.translate = `${(-px * (c.def.depth || 0) * 3).toFixed(2)}px ${(-py * (c.def.depth || 0) * 3).toFixed(2)}px`;
@@ -197,6 +251,24 @@ export class Home {
     this.core.setReduced(on);
     this.orbit.setReduced(on);
   }
+
+  /**
+   * The voice is about to start (tts.js beforeRun). Bento, on screen: the orb starts turning into
+   * the mask now and the first word waits this many ms for it. Anything else: 0 (no wait).
+   */
+  speakLead() {
+    if (this.style !== 'bento' || !this.visible || this.paused) return 0;
+    return this.core.speakLead();
+  }
+
+  /** A feeling Claude picked ([[face:...]]) on the bento mask. */
+  express(name) { if (this.style === 'bento') this.core.express(name); }
+
+  /** A sentence starts being spoken: blink-free small gestures (nod, tilt on a question). */
+  cue(text) { if (this.style === 'bento') this.core.cue(text); }
+
+  /** A picture Claude picked ([[shape:...]]) on the bento particles. */
+  showShape(name) { if (this.style === 'bento') this.core.showShape(name); }
 
   setVisible(v) {
     this.visible = v;

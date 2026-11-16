@@ -304,7 +304,7 @@ test('MCP server lists the web tools next to approve', async () => {
   });
   child.kill();
   const names = reply.result.tools.map((x) => x.name);
-  assert.deepStrictEqual(names, ['approve', 'web_plan', 'web_open', 'web_login', 'web_look', 'web_do', 'web_close', 'google_calendar_list', 'google_calendar_add', 'google_mail_search', 'google_mail_read', 'google_drive_search']);
+  assert.deepStrictEqual(names, ['approve', 'web_plan', 'web_open', 'web_login', 'web_look', 'web_do', 'web_close', 'pc_plan', 'pc_look', 'pc_do', 'pc_done', 'google_calendar_list', 'google_calendar_add', 'google_mail_search', 'google_mail_read', 'google_drive_search']);
   assert.deepStrictEqual(reply.result.tools.find((x) => x.name === 'web_do').inputSchema.properties.action.enum, ['type', 'select', 'click', 'hover', 'key', 'scroll']);
 });
 

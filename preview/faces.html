@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JARVIS Faces</title>
+<style>
+  :root { color-scheme: dark; --bg: #000; --fg: #e8eefc; --dim: #8b97b3; --chip: #121826; --chip-on: #2b6cff; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); font: 15px/1.4 "Segoe UI", "Leelawadee UI", system-ui, sans-serif; overflow: hidden; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; }
+  .bar { position: fixed; left: 0; right: 0; bottom: 18px; display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; padding: 0 16px; z-index: 2; }
+  button { border: 0; border-radius: 999px; padding: 9px 16px; background: var(--chip); color: var(--fg); font: inherit; cursor: pointer; }
+  button:hover { background: #1c2538; }
+  button.on { background: var(--chip-on); }
+  .label { position: fixed; top: 22px; left: 0; right: 0; text-align: center; z-index: 2; }
+  .label b { font-size: 26px; display: block; }
+  .label span { color: var(--dim); }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="label"><b id="name">กำลังพูด</b><span id="desc">กดปุ่มอารมณ์ด้านล่าง หรือ "ดูทั้งหมด"</span></div>
+<div class="bar" id="bar"></div>
+<script type="module">
+import { ParticleCore } from '../renderer/ui/particle-core.js';
+import { dotFor } from '../renderer/ui/bento.js';
+
+const TH = {
+  happy: ['ดีใจ', 'ยิ้มกว้าง ตาหยีเป็นจันทร์เสี้ยว จุดสว่างขึ้น'],
+  thinking: ['คิด', 'เอียงหัว เหลือบมอง ตาหรี่ จุดหมุนวน'],
+  surprised: ['ตกใจ', 'ตาโต คิ้วยก จุดกระจายออก'],
+  nod: ['พยักหน้า', 'พยักหน้าหนึ่งครั้ง'],
+  sad: ['เศร้า', 'มุมปากตก คิ้วลด ก้มหน้า จุดหรี่ลง'],
+  curious: ['สงสัย', 'เอียงหัวอีกข้าง ตาข้างหนึ่งโตกว่า'],
+  wink: ['ขยิบตา', 'ขยิบตาขวา พร้อมยิ้ม'],
+};
+const cv = document.getElementById('c');
+const pts = new ParticleCore(cv, { points: 50000, mask: true, rain: true });
+pts.setState('SPEAKING');
+let talking = true;
+
+function layout() {
+  const w = innerWidth, h = innerHeight;
+  const r = Math.min(w, h) * 0.4;
+  pts.place(w / 2, h / 2 - 10, r);
+  pts.dotPx = dotFor(r);
+  pts.resize();
+}
+addEventListener('resize', layout);
+layout();
+
+// a made-up voice: syllables ~5 per second, each with its own vowel colour
+function voice(t) {
+  const syl = Math.floor(t * 5);
+  const ph = (t * 5) % 1;
+  const env = Math.pow(Math.sin(ph * Math.PI), 1.5) * (0.35 + 0.25 * Math.abs(Math.sin(syl * 1.7))) * (Math.sin(t * 0.7) > -0.85 ? 1 : 0.05);
+  const v = syl % 4;
+  const bands = Array.from({ length: 32 }, (_, i) => (i <= 2 ? [0.9, 0.35, 0.8, 0.3][v] : i <= 7 ? [0.3, 0.85, 0.05, 0.4][v] : i >= 12 ? [0.05, 0.1, 0.02, 0.3][v] : 0.1) * env * 2);
+  return { level: env, bands };
+}
+
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min(0.1, (now - last) / 1000);
+  last = now;
+  pts.setSignals(talking ? voice(now / 1000) : { level: 0, bands: null });
+  pts.frame(now, dt);
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+const bar = document.getElementById('bar');
+const nameEl = document.getElementById('name');
+const descEl = document.getElementById('desc');
+let demo = null;
+function show(k) {
+  pts.express(k);
+  nameEl.textContent = TH[k][0] + ' · ' + k;
+  descEl.textContent = TH[k][1];
+  for (const b of bar.querySelectorAll('button[data-k]')) b.classList.toggle('on', b.dataset.k === k);
+}
+for (const k of Object.keys(TH)) {
+  const b = document.createElement('button');
+  b.dataset.k = k;
+  b.textContent = TH[k][0];
+  b.onclick = () => { stopDemo(); show(k); };
+  bar.append(b);
+}
+const all = document.createElement('button');
+all.textContent = '▶ ดูทั้งหมด';
+const keys = Object.keys(TH);
+function stopDemo() { clearInterval(demo); demo = null; all.classList.remove('on'); }
+all.onclick = () => {
+  if (demo) { stopDemo(); return; }
+  all.classList.add('on');
+  let i = 0;
+  show(keys[i]);
+  demo = setInterval(() => { i = (i + 1) % keys.length; show(keys[i]); }, 4000);
+};
+bar.append(all);
+const q = document.createElement('button');
+q.textContent = 'คำถาม (เอียงหัวอัตโนมัติ)';
+q.onclick = () => { stopDemo(); pts.cue('ให้ผมเปิดเพลงไหมครับ'); nameEl.textContent = 'ท่าอัตโนมัติ: คำถาม'; descEl.textContent = 'เอียงหัว คิ้วยกเล็กน้อย'; };
+bar.append(q);
+const mute = document.createElement('button');
+mute.textContent = 'หยุดพูด';
+mute.onclick = () => { talking = !talking; mute.textContent = talking ? 'หยุดพูด' : 'พูดต่อ'; pts.setState(talking ? 'SPEAKING' : 'STANDBY'); };
+bar.append(mute);
+const think = document.createElement('button');
+think.textContent = 'กำลังคิด (0/1)';
+think.onclick = () => { stopDemo(); talking = false; mute.textContent = 'พูดต่อ'; pts.setState('THINKING'); nameEl.textContent = 'กำลังคิด'; descEl.textContent = 'จุดกลายเป็นเลข 0 / 1 ไหลลงทั่วจอ'; };
+bar.append(think);
+const row2 = document.createElement('div');
+row2.className = 'bar';
+row2.style.bottom = '62px';
+document.body.append(row2);
+for (const k of ['pencil', 'pen', 'idea', 'heart', 'rocket', 'globe', 'car', '🐱', 'AI']) {
+  const sb = document.createElement('button');
+  sb.textContent = 'รูป: ' + k;
+  sb.onclick = () => { stopDemo(); pts.showShape(k); nameEl.textContent = 'รูปทรง · ' + k; descEl.textContent = '[[shape:' + k + ']] แสดงราว 4.5 วินาที แล้วกลับเป็นหน้า'; };
+  row2.append(sb);
+}
+window.__show = show;
+window.__pts = pts;
+</script>
+</body>
+</html>
