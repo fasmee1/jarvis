@@ -105,20 +105,20 @@ export class HudReactor {
     const defs = mk('defs', {}, L0);
     defs.innerHTML = '<filter id="hud-glow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="2.6" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>';
     // guide lines (behind everything) + crosshairs
-    defs.innerHTML += `<linearGradient id="hud-gline" gradientUnits="userSpaceOnUse" x1="-200" x2="${1672 + 200}" y1="0" y2="0"><stop offset="0" stop-color="#00E5FF" stop-opacity="0"/><stop offset=".16" stop-color="#00E5FF" stop-opacity=".2"/><stop offset=".84" stop-color="#00E5FF" stop-opacity=".2"/><stop offset="1" stop-color="#00E5FF" stop-opacity="0"/></linearGradient>`;
+    defs.innerHTML += `<linearGradient id="hud-gline" gradientUnits="userSpaceOnUse" x1="-200" x2="${1672 + 200}" y1="0" y2="0"><stop offset="0" stop-color="#1EAAFF" stop-opacity="0"/><stop offset=".16" stop-color="#1EAAFF" stop-opacity=".2"/><stop offset=".84" stop-color="#1EAAFF" stop-opacity=".2"/><stop offset="1" stop-color="#1EAAFF" stop-opacity="0"/></linearGradient>`;
     const g0 = (this.guides = mk('g', { id: 'g-guides' }, L0));
     const R_OUT = R0 * K;
     mk('line', { x1: -1200, x2: CX - R_OUT - 6, y1: CY, y2: CY, stroke: 'url(#hud-gline)', 'stroke-width': 1 }, g0);
     mk('line', { x1: CX + R_OUT + 6, x2: 1672 + 1200, y1: CY, y2: CY, stroke: 'url(#hud-gline)', 'stroke-width': 1 }, g0);
-    for (const x of [37, 1672 - 37]) mk('path', { d: `M${x - 9} ${CY}H${x + 9}M${x} ${CY - 9}V${CY + 9}`, stroke: 'rgba(0,229,255,.28)', 'stroke-width': 1.2, fill: 'none' }, g0);
-    for (const [a, b, c, d] of [[300, 640, 560, 880], [1372, 640, 1112, 880], [560, 40, 700, 120], [1112, 40, 972, 120]]) mk('path', { d: `M${a} ${b}L${c} ${d}`, stroke: 'rgba(0,229,255,.06)', 'stroke-width': 1.2 }, g0);
+    for (const x of [37, 1672 - 37]) mk('path', { d: `M${x - 9} ${CY}H${x + 9}M${x} ${CY - 9}V${CY + 9}`, stroke: 'rgba(30, 170, 255,.28)', 'stroke-width': 1.2, fill: 'none' }, g0);
+    for (const [a, b, c, d] of [[300, 640, 560, 880], [1372, 640, 1112, 880], [560, 40, 700, 120], [1112, 40, 972, 120]]) mk('path', { d: `M${a} ${b}L${c} ${d}`, stroke: 'rgba(30, 170, 255,.06)', 'stroke-width': 1.2 }, g0);
     const gs = this._scaled(L0, { id: 'g-static' });
     this.gs = gs;
     mk('circle', { cx: CX, cy: CY, r: 238, fill: 'rgba(2,8,18,.42)' }, gs); // dark backing for the core text
-    this.outer = mk('circle', { cx: CX, cy: CY, r: R0, pathLength: 360, fill: 'none', stroke: 'rgba(0,229,255,.38)', 'stroke-width': 1.2, class: 'outer' }, gs);
-    const gMin = mk('g', { id: 'ticksMin', stroke: 'rgba(0,229,255,.22)', 'stroke-width': 0.8, fill: 'none' }, gs);
-    const gMid = mk('g', { id: 'ticksMid', stroke: 'rgba(0,229,255,.38)', 'stroke-width': 1, fill: 'none' }, gs);
-    const gMaj = mk('g', { id: 'ticksMaj', stroke: 'rgba(0,229,255,.6)', 'stroke-width': 1.3, fill: 'none' }, gs);
+    this.outer = mk('circle', { cx: CX, cy: CY, r: R0, pathLength: 360, fill: 'none', stroke: 'rgba(30, 170, 255,.38)', 'stroke-width': 1.2, class: 'outer' }, gs);
+    const gMin = mk('g', { id: 'ticksMin', stroke: 'rgba(30, 170, 255,.22)', 'stroke-width': 0.8, fill: 'none' }, gs);
+    const gMid = mk('g', { id: 'ticksMid', stroke: 'rgba(30, 170, 255,.38)', 'stroke-width': 1, fill: 'none' }, gs);
+    const gMaj = mk('g', { id: 'ticksMaj', stroke: 'rgba(30, 170, 255,.6)', 'stroke-width': 1.3, fill: 'none' }, gs);
     this.tickLines = [];
     for (let a = 0; a < 360; a += 1) { // every 1°, medium every 5, long every 15
       const long = a % 15 === 0, med = !long && a % 5 === 0;
@@ -137,15 +137,15 @@ export class HudReactor {
     let tIn = '', tIn2 = '';
     for (let a = 0; a < 360; a += 2) { const [x1, y1] = pt(214, a), [x2, y2] = pt(a % 10 === 0 ? 220 : 217, a); tIn += `M${f1(x1)} ${f1(y1)}L${f1(x2)} ${f1(y2)}`; }
     for (let a = 0; a < 360; a += 6) { const [x1, y1] = pt(92, a), [x2, y2] = pt(a % 30 === 0 ? 100 : 96, a); tIn2 += `M${f1(x1)} ${f1(y1)}L${f1(x2)} ${f1(y2)}`; }
-    mk('path', { d: tIn, stroke: 'rgba(0,229,255,.34)', 'stroke-width': 0.9, fill: 'none' }, gs);
-    mk('path', { d: tIn2, stroke: 'rgba(0,229,255,.3)', 'stroke-width': 0.9, fill: 'none' }, gs);
-    for (const a of [0, 90, 180, 270]) { const [x1, y1] = pt(62, a), [x2, y2] = pt(R0 - 12, a); mk('path', { d: `M${f1(x1)} ${f1(y1)}L${f1(x2)} ${f1(y2)}`, stroke: 'rgba(0,229,255,.13)', 'stroke-width': 0.9 }, gs); }
+    mk('path', { d: tIn, stroke: 'rgba(30, 170, 255,.34)', 'stroke-width': 0.9, fill: 'none' }, gs);
+    mk('path', { d: tIn2, stroke: 'rgba(30, 170, 255,.3)', 'stroke-width': 0.9, fill: 'none' }, gs);
+    for (const a of [0, 90, 180, 270]) { const [x1, y1] = pt(62, a), [x2, y2] = pt(R0 - 12, a); mk('path', { d: `M${f1(x1)} ${f1(y1)}L${f1(x2)} ${f1(y2)}`, stroke: 'rgba(30, 170, 255,.13)', 'stroke-width': 0.9 }, gs); }
     this.tk1 = gMin; this.tk2 = gMaj; this.tk3 = gMid;
     for (const e of [gMin, gMaj, gMid]) e.style.transformOrigin = `${CX}px ${CY}px`;
-    mk('circle', { id: 'ringIn', cx: CX, cy: CY, r: 125, fill: 'none', stroke: 'rgba(0,229,255,.5)', 'stroke-width': 1.2 }, gs);
-    mk('circle', { cx: CX, cy: CY, r: 117, fill: 'none', stroke: 'rgba(0,229,255,.2)', 'stroke-width': 1 }, gs);
-    for (const a of [-90, 0, 90, 180]) { const [x1, y1] = pt(121, a), [x2, y2] = pt(129, a); mk('path', { d: `M${f1(x1)} ${f1(y1)}L${f1(x2)} ${f1(y2)}`, stroke: 'rgba(0,229,255,.7)', 'stroke-width': 1.4 }, gs); }
-    for (const a of [-45, 45, 135, 225]) { const [x1, y1] = pt(117, a), [x2, y2] = pt(125, a); mk('path', { d: `M${f1(x1)} ${f1(y1)}L${f1(x2)} ${f1(y2)}`, stroke: 'rgba(0,229,255,.45)', 'stroke-width': 1 }, gs); }
+    mk('circle', { id: 'ringIn', cx: CX, cy: CY, r: 125, fill: 'none', stroke: 'rgba(30, 170, 255,.5)', 'stroke-width': 1.2 }, gs);
+    mk('circle', { cx: CX, cy: CY, r: 117, fill: 'none', stroke: 'rgba(30, 170, 255,.2)', 'stroke-width': 1 }, gs);
+    for (const a of [-90, 0, 90, 180]) { const [x1, y1] = pt(121, a), [x2, y2] = pt(129, a); mk('path', { d: `M${f1(x1)} ${f1(y1)}L${f1(x2)} ${f1(y2)}`, stroke: 'rgba(30, 170, 255,.7)', 'stroke-width': 1.4 }, gs); }
+    for (const a of [-45, 45, 135, 225]) { const [x1, y1] = pt(117, a), [x2, y2] = pt(125, a); mk('path', { d: `M${f1(x1)} ${f1(y1)}L${f1(x2)} ${f1(y2)}`, stroke: 'rgba(30, 170, 255,.45)', 'stroke-width': 1 }, gs); }
     const brL = mk('circle', { class: 'acc-s arc sq', cx: CX, cy: CY, r: 107, pathLength: 360, 'stroke-width': 5.5 }, gs);
     const brR = mk('circle', { class: 'acc-s arc sq', cx: CX, cy: CY, r: 107, pathLength: 360, 'stroke-width': 5.5 }, gs);
     arcDash(brL, 150, 60); arcDash(brR, -30, 60);
@@ -181,8 +181,8 @@ export class HudReactor {
     this.blockG = mk('g', { class: 'glowed' }, gK);
     this._buildBlocks();
     this.band = mk('path', { class: 'band' }, gK);
-    mk('circle', { cx: CX, cy: CY, r: 207, fill: 'none', stroke: 'rgba(0,229,255,.14)', 'stroke-width': 1 }, gK);
-    this.sats = this.satAng.map((a) => { const [x, y] = pt(207, a); return mk('circle', { cx: f1(x), cy: f1(y), r: 2.4, fill: '#3FF5FF', class: 'sat' }, gK); });
+    mk('circle', { cx: CX, cy: CY, r: 207, fill: 'none', stroke: 'rgba(30, 170, 255,.14)', 'stroke-width': 1 }, gK);
+    this.sats = this.satAng.map((a) => { const [x, y] = pt(207, a); return mk('circle', { cx: f1(x), cy: f1(y), r: 2.4, fill: '#6EC8FF', class: 'sat' }, gK); });
 
     // top layer: emblem + ripple + shock + flash
     const L2 = (this.L2 = this._layer());
@@ -191,21 +191,21 @@ export class HudReactor {
     const ey = CY - 25; // emblem centre
     const dia = (hw, hh) => `M${CX} ${ey - hh}L${CX + hw} ${ey}L${CX} ${ey + hh}L${CX - hw} ${ey}Z`;
     // outer frame: broken diamond outline + tip markers (kept clear of the gem so nothing overlaps)
-    mk('path', { d: dia(55, 51), fill: 'none', stroke: 'rgba(0,229,255,.5)', 'stroke-width': 1.2, 'stroke-dasharray': '30 12', 'stroke-linejoin': 'miter' }, emb);
-    for (const [x, y, c] of [[CX, ey - 51, '#FF9A2E'], [CX + 55, ey, '#3FF5FF'], [CX, ey + 51, '#FF9A2E'], [CX - 55, ey, '#3FF5FF']]) mk('circle', { cx: x, cy: y, r: 2.6, fill: c }, emb);
+    mk('path', { d: dia(55, 51), fill: 'none', stroke: 'rgba(30, 170, 255,.5)', 'stroke-width': 1.2, 'stroke-dasharray': '30 12', 'stroke-linejoin': 'miter' }, emb);
+    for (const [x, y, c] of [[CX, ey - 51, '#FF9A2E'], [CX + 55, ey, '#6EC8FF'], [CX, ey + 51, '#FF9A2E'], [CX - 55, ey, '#6EC8FF']]) mk('circle', { cx: x, cy: y, r: 2.6, fill: c }, emb);
     // gem
     const body = `M${CX} ${CY - 61}L${CX + 38} ${CY - 25}L${CX} ${CY + 11}L${CX - 38} ${CY - 25}Z`;
     mk('path', { d: body, fill: 'rgba(70,150,255,.55)', transform: 'translate(-1.4 0)', class: 'chroma' }, emb);
-    mk('path', { d: body, fill: 'rgba(0,229,255,.7)', transform: 'translate(1.4 0)', class: 'chroma' }, emb);
+    mk('path', { d: body, fill: 'rgba(30, 170, 255,.7)', transform: 'translate(1.4 0)', class: 'chroma' }, emb);
     // one flat colour: no gradient, no light/shade facets
     mk('path', { d: body, fill: '#19D9F2' }, emb);
     mk('path', { d: `M${CX} ${CY - 54}L${CX + 31} ${CY - 25}L${CX} ${CY + 4}L${CX - 31} ${CY - 25}Z`, fill: 'none', stroke: 'rgba(255,255,255,.55)', 'stroke-width': 0.9 }, emb);
     mk('path', { d: `M${CX - 24} ${CY - 13}L${CX - 12} ${CY - 33}L${CX} ${CY - 16}L${CX + 12} ${CY - 33}L${CX + 24} ${CY - 13}`, fill: 'none', stroke: '#051220', 'stroke-width': 5.5, 'stroke-linejoin': 'miter', 'stroke-linecap': 'butt' }, emb);
-    this.ripple = mk('circle', { cx: CX, cy: CY, r: R0 * 0.92, fill: 'none', stroke: '#00E5FF', 'stroke-width': 1.6, opacity: 0 }, gT);
-    this.shock = mk('circle', { id: 'shock', cx: CX, cy: CY, r: R0, fill: 'none', stroke: '#3FF5FF', 'stroke-width': 1.5, opacity: 0 }, gT);
+    this.ripple = mk('circle', { cx: CX, cy: CY, r: R0 * 0.92, fill: 'none', stroke: '#1EAAFF', 'stroke-width': 1.6, opacity: 0 }, gT);
+    this.shock = mk('circle', { id: 'shock', cx: CX, cy: CY, r: R0, fill: 'none', stroke: '#6EC8FF', 'stroke-width': 1.5, opacity: 0 }, gT);
     this.flash = mk('circle', { id: 'flash', cx: CX, cy: CY, r: 60 }, gT);
     for (const e of [this.ripple, this.shock, this.flash]) e.style.transformOrigin = `${CX}px ${CY}px`;
-    this.followArc = mk('circle', { cx: CX, cy: CY - 25, r: 64, pathLength: 100, fill: 'none', stroke: '#3FF5FF', 'stroke-width': 1.5, opacity: 0, transform: `rotate(-90 ${CX} ${CY - 25})` }, gT);
+    this.followArc = mk('circle', { cx: CX, cy: CY - 25, r: 64, pathLength: 100, fill: 'none', stroke: '#6EC8FF', 'stroke-width': 1.5, opacity: 0, transform: `rotate(-90 ${CX} ${CY - 25})` }, gT);
     this.follow = null;
   }
 

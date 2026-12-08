@@ -195,8 +195,8 @@ export function buildIntro(G, sfx, hud) {
   tl.set(title, { opacity: 1 }, T.titleAt)
     .to(tp, { p: 1, duration: 0.8, ease: 'power3.out', onUpdate: () => { title.textContent = scramble(TITLE, tp.p); } }, T.titleAt)
     .to(title, { attr: { 'letter-spacing': '0.42em' }, duration: 1.0, ease: 'expo.out' }, T.titleAt)
-    .fromTo(title, { filter: 'drop-shadow(-9px 0 0 rgba(255,60,90,.65)) drop-shadow(9px 0 0 rgba(0,229,255,.9)) drop-shadow(0 0 22px rgba(0,229,255,.7))' },
-      { filter: 'drop-shadow(0 0 0 rgba(255,60,90,0)) drop-shadow(0 0 0 rgba(0,229,255,0)) drop-shadow(0 0 22px rgba(0,229,255,.7))', duration: 0.6, ease: 'expo.out', immediateRender: false }, T.titleAt);
+    .fromTo(title, { filter: 'drop-shadow(-9px 0 0 rgba(255,60,90,.65)) drop-shadow(9px 0 0 rgba(30, 170, 255,.9)) drop-shadow(0 0 22px rgba(30, 170, 255,.7))' },
+      { filter: 'drop-shadow(0 0 0 rgba(255,60,90,0)) drop-shadow(0 0 0 rgba(30, 170, 255,0)) drop-shadow(0 0 22px rgba(30, 170, 255,.7))', duration: 0.6, ease: 'expo.out', immediateRender: false }, T.titleAt);
 
   // ===== ACT 5 — greeting: ONLINE, a hello for the time of day =====
   tl.call(() => sfx.introGreet(), [], T.greetAt)

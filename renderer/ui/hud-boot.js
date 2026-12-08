@@ -1,7 +1,7 @@
 // HUD boot sequence (~4.8 s), ported from the reference: ONE GSAP timeline, every time in the TIMING table.
 // Phases: 0 power-on · 1 grid & frame · 2 reactor assembly · 3 boot text + log · 4 connector lines · 5 panels deploy · 6 ready.
 // Truthfulness: the log lines show real checks of this machine's capabilities and panels count up to REAL values.
-// Cyan #00E5FF / orange #FF8A1F, power3.out / expo.out everywhere (linear only for the scan lines).
+// Cyan #1EAAFF / orange #FF8A1F, power3.out / expo.out everywhere (linear only for the scan lines).
 
 import { CX_REF, CY_REF } from './hud-reactor.js';
 import { buildIntro, INTRO, getIntroMode } from './hud-intro.js';

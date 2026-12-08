@@ -5,6 +5,7 @@
   const root = document.getElementById('root');
   const text = document.getElementById('text');
   const frame = document.getElementById('frame');
+  const ptr = document.getElementById('ptr');
   window.__overlay = function (state, label, opts) {
     const ok = state === 'work' || state === 'wait' || state === 'done' ? state : 'off';
     root.setAttribute('data-state', ok);
@@ -19,6 +20,16 @@
       frame.style.height = f.h + 'px';
     }
     root.setAttribute('data-chip', o.chip === 'center' ? 'center' : 'right');
+    const p = o.ptr;
+    if (p && Number.isFinite(p.x) && Number.isFinite(p.y)) {
+      ptr.hidden = false;
+      ptr.style.transform = 'translate(' + p.x + 'px, ' + p.y + 'px)';
+      ptr.classList.remove('tap');
+      void ptr.offsetWidth; // restart the click ripple
+      ptr.classList.add('tap');
+    } else {
+      ptr.hidden = true;
+    }
     return true;
   };
 })();

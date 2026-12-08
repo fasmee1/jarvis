@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" content="#03070d">
+<meta name="referrer" content="no-referrer">
+<!-- GitHub Pages sends no CSP header: this one applies there; the PC's own header is stricter still -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self' https://*.trycloudflare.com; base-uri 'none'; form-action 'none'">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="JARVIS">
+<title>JARVIS Remote</title>
+<link rel="icon" href="icon.svg">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="manifest" href="manifest.json">
+<link rel="stylesheet" href="remote.css">
+<script src="scan.js" defer></script>
+<script src="remote.js" defer></script>
+</head>
+<body>
+
+<!-- not paired: ask for a scan -->
+<section id="pair" class="pair" hidden>
+  <div class="dia big"></div>
+  <!-- same calm orb as the chat screen, while waiting for the QR scan -->
+  <div class="stage pair-stage" aria-hidden="true">
+    <canvas id="pairHolo" class="holo-canvas"></canvas>
+    <div class="wordmark">J.A.R.V.I.S</div>
+  </div>
+  <h1>JARVIS</h1>
+  <p class="sub">สั่งงานคอมของคุณจากที่ไหนก็ได้</p>
+  <p id="pairMsg" class="pairmsg">เปิด JARVIS บนคอม แล้วกด “เชื่อมมือถือ” จากนั้นกดปุ่มด้านล่างเพื่อสแกน QR</p>
+  <button id="scanBtn" class="btn scan-btn">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M7 12h10"/></svg>
+    สแกน QR
+  </button>
+  <p class="chip"><span class="dot off"></span><span>ยังไม่ได้เชื่อมต่อ</span></p>
+</section>
+
+<!-- paired: the remote -->
+<section id="app" class="app" hidden>
+  <header class="top">
+    <div id="topDia" class="dia small"></div>
+    <div class="who"><b>JARVIS</b><span id="stateText">พร้อม</span></div>
+    <button id="stopBtn" class="stop-btn" hidden>หยุด</button>
+    <button id="voiceBtn" class="icon-btn" aria-label="เปิดหรือปิดเสียงตอบกลับ" title="เสียงตอบกลับ">
+      <svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path class="wave" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12"/><path class="mute" d="M16 9l5 6M21 9l-5 6"/></svg>
+    </button>
+    <button id="menuBtn" class="icon-btn" aria-label="เมนู">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="12" cy="19" r="1.6"/></svg>
+    </button>
+  </header>
+  <div id="menu" class="menu" hidden>
+    <button id="clearBtn">ล้างหน้าแชตบนมือถือ</button>
+    <button id="disconnectBtn" class="danger">ตัดการเชื่อมต่อ</button>
+  </div>
+  <div id="conn" class="conn" hidden>กำลังเชื่อมต่อใหม่…</div>
+
+  <!-- calm style orb: the same 3D core as the PC window (remote.js loads /holo-core.js; without WebGL it stays hidden) -->
+  <div id="stage" class="stage" aria-hidden="true">
+    <canvas id="holo" class="holo-canvas"></canvas>
+    <div class="wordmark">J.A.R.V.I.S</div>
+  </div>
+
+  <main id="feed" class="feed" aria-live="polite"></main>
+
+  <div id="shots" class="shots" hidden></div>
+  <footer class="bar">
+    <button id="camBtn" class="round" aria-label="ถ่ายภาพ">
+      <svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
+    </button>
+    <input id="camInput" type="file" accept="image/*" capture="environment" hidden>
+    <textarea id="input" rows="1" placeholder="พิมพ์คำสั่งถึง JARVIS…" enterkeyhint="send"></textarea>
+    <button id="micBtn" class="round mic" aria-label="กดเพื่อพูด">
+      <svg class="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+      <svg class="i-send" viewBox="0 0 24 24"><path d="M4 12l16-8-6 16-2.5-6.5z"/></svg>
+      <svg class="i-rec" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2"/></svg>
+    </button>
+  </footer>
+</section>
+
+<!-- QR scanner: camera fills the screen, a frame marks where to aim -->
+<div id="scanner" class="scanner" hidden>
+  <video id="scanVideo" playsinline muted></video>
+  <div class="scan-frame"><i></i></div>
+  <p id="scanHint" class="scan-hint">เล็งกล้องไปที่ QR บนจอคอม</p>
+  <button id="scanClose" class="btn scan-close">ยกเลิก</button>
+</div>
+
+<div id="toast" class="toast" hidden></div>
+</body>
+</html>

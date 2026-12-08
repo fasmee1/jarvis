@@ -5,7 +5,7 @@
 
 import { HUD_R_OUT } from './layout.js';
 
-const TEAL = '0,229,255';
+const TEAL = '30, 170, 255';
 const NSV = 'http://www.w3.org/2000/svg';
 const $ = (id) => document.getElementById(id);
 

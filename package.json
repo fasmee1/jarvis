@@ -13,7 +13,9 @@
     "build:earth3d": "node scripts/build-earth3d.js",
     "build:model3d": "node scripts/build-model3d.js",
     "test": "node --test \"test/*.test.js\"",
-    "build:holo-core": "node scripts/build-holo-core.js"
+    "build:holo-core": "node scripts/build-holo-core.js",
+    "build:particle-core": "node scripts/build-particle-core.js",
+    "remote:pages": "node scripts/build-remote-pages.js"
   },
   "license": "UNLICENSED",
   "private": true,
@@ -33,9 +35,11 @@
     "@gradio/client": "^2.7.1",
     "@mediapipe/tasks-vision": "1.1.1",
     "@mozilla/readability": "0.6.0",
+    "jsqr": "1.4.0",
     "maplibre-gl": "6.15.0",
     "onnxruntime-web": "1.29.0",
     "pdfjs-dist": "6.4.299",
+    "qrcode": "^1.5.4",
     "uiohook-napi": "^1.5.5"
   }
 }

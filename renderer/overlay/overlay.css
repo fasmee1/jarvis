@@ -36,5 +36,14 @@ html, body { margin: 0; height: 100%; background: transparent; overflow: hidden;
 #root[data-state="wait"] .dot { animation: breathe .6s ease-in-out infinite; }
 #root[data-state="work"] .logo { animation: breathe 2.6s ease-in-out infinite; }
 
+/* JARVIS's own pointer: glides to each point it acts on, with a ripple */
+.ptr { position: absolute; left: 0; top: 0; transform: translate(-100px, -100px); transition: transform .28s cubic-bezier(.22, 1, .36, 1); }
+.ptr[hidden] { display: none; }
+.ptr svg { width: 26px; height: 26px; fill: var(--glow); stroke: #04101f; stroke-width: 1.4; stroke-linejoin: round; filter: drop-shadow(0 0 6px var(--glow)); }
+.ptr span { position: absolute; left: 22px; top: 22px; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; letter-spacing: .08em; color: #04101f; background: var(--glow); white-space: nowrap; }
+.ptr::before { content: ''; position: absolute; left: -14px; top: -14px; width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--glow); opacity: 0; }
+.ptr.tap::before { animation: tap .6s ease-out .28s; }
+@keyframes tap { from { opacity: .9; transform: scale(.4); } to { opacity: 0; transform: scale(1.6); } }
+
 @keyframes breathe { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }

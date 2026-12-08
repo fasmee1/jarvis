@@ -132,8 +132,7 @@ void main() {
     float eyeArea = exp(-(eo.x * eo.x / 0.05 + eo.y * eo.y / 0.05));
     m.y -= eyeArea * sad * clamp(eo.x / 0.28, -1.2, 1.2) * 0.12;
     m.z += n * 0.012;
-    // alive, not a robot: every dot drifts on a slow swirling current, more while the voice is up
-    float sp = uLevel * uLive;
+    // alive, not a robot: every dot drifts on a slow swirling current
     float ph = aSeed * 6.2831;
     vec3 flow = vec3(
       sin(m.y * 4.3 + t * 1.3 + ph) + 0.5 * sin(m.x * 7.0 - t * 2.1 + ph * 2.0),
@@ -143,19 +142,10 @@ void main() {
     vec2 ed = vec2(abs(m.x) - 0.38, m.y - 0.29);
     eyeNear = exp(-(ed.x * ed.x / 0.045 + ed.y * ed.y / 0.03));
     float calmLips = (1.0 - 0.75 * near) * (1.0 - 0.85 * eyeNear); // the lips and eyes stay readable
-    m += flow * (0.006 + 0.034 * sp + 0.03 * uSwirl) * uLive * calmLips;
-    // the face breathes a little and swells with the voice
-    m.xy *= 1.0 + uLive * (0.01 * sin(t * 1.5) + 0.025 * sp);
-    // with the voice, some dots lift off the face and spread outward, then drift back:
-    // the outline more than the middle, each dot on its own rhythm
-    float edge = smoothstep(0.35, 0.95, length(m.xy * vec2(1.0, 0.85)));
-    float loose = pow(fract(aSeed * 13.7), 1.6);
-    float pulse = 0.55 + 0.45 * sin(t * (2.0 + 3.0 * fract(aSeed * 5.3)) + ph);
-    float scat = (sp * pulse + uBurst * uLive * 1.1) * loose * (0.35 + 0.65 * edge) * calmLips;
-    vec2 out2 = normalize(m.xy + vec2(0.0001));
-    m.xy += (out2 + flow.xy * 0.8) * scat * 0.42;
-    m.z += scat * (fract(aSeed * 3.1) - 0.3) * 0.5;
-    scatOut = scat * e;
+    m += flow * (0.006 + 0.03 * uSwirl) * uLive * calmLips; // a slow drift only: the voice does not blur the face
+    // the face breathes a little
+    m.xy *= 1.0 + uLive * 0.01 * sin(t * 1.5);
+    // no dots lift off the face while it speaks: the face stays crisp, without haze
     m = rotX(uTiltX * 0.4 + 0.04 + uHead.x) * rotY(uTiltY * 0.4 + sin(t * 0.37) * 0.03 + uHead.y) * rotZ(uHead.z) * m;
     // same size and place as the orb: the face is as tall as the sphere, centred on it
     m *= 0.9;
@@ -239,10 +229,10 @@ void main() {
   }
   gl_Position = vec4(clip, 0.0, 1.0);
   // while speaking the dots twinkle a little, each on its own beat
-  float tw = uMorph * uLevel * uLive * 0.35 * (1.0 - 0.8 * eyeNear) * (1.0 - shapeOn) * sin(t * 6.0 + aSeed * 40.0);
+  float tw = 0.0; // no twinkle on the face: it stays crisp
   // dots that drift off the face grow into soft, dim haze: the face looks misty while it talks
   float haze = clamp(scatOut * 3.5, 0.0, 1.0);
-  float glow = uMorph * uLevel * uLive * (1.0 - 0.9 * eyeNear) * (1.0 - shapeOn); // the face softens a little with the voice, not the eyes or a picture
+  float glow = 0.0; // the face stays crisp with the voice (no softening)
   haze *= 1.0 - shapeOn;
   // a picture: crisp dots, a soft glowing haze around them, and a ring that lights up with the voice
   vSoft = clamp(haze + glow * 0.35 + shapeHaze, 0.0, 1.0);
@@ -375,6 +365,9 @@ export function morphStep(m, target, dt, reduced = false) {
   const step = dt / MORPH_SEC;
   return target > m ? Math.min(target, m + step) : Math.max(target, m - step);
 }
+
+/** The orb (and the face it turns into) is drawn at this share of the radius it is placed with. */
+export const ORB_SIZE = 0.85;
 
 export class ParticleCore {
   /**
@@ -636,7 +629,7 @@ export class ParticleCore {
     const cssW = W / this.dpr;
     const cssH = H / this.dpr;
     const c = this.center || { x: cssW / 2, y: cssH / 2 };
-    const r = this.radiusPx || Math.min(cssW, cssH) * 0.3;
+    const r = (this.radiusPx || Math.min(cssW, cssH) * 0.3) * ORB_SIZE;
     gl.uniform2f(this.u.uCenter, (c.x / cssW) * 2 - 1, 1 - (c.y / cssH) * 2);
     gl.uniform2f(this.u.uScale, (r / cssW) * 2 / 1.25, (r / cssH) * 2 / 1.25); // /1.25: perspective of the front face
     gl.uniform1f(this.u.uTime, this.time);

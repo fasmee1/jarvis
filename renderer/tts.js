@@ -224,6 +224,7 @@ export class Speaker {
     }
     this.gen++;
     this.queue = [];
+    this.pumping = false; // the old pump may still be waiting for its audio: the next run needs its own
     const out = this.out;
     if (fadeMs > 0 && out && this.sources.size) {
       // fade this run's gain to 0, then stop its sources; new speech gets a fresh gain
@@ -356,7 +357,7 @@ export class Speaker {
         if (buf) this._schedule(item, buf);
       }
     } finally {
-      this.pumping = false;
+      if (gen === this.gen) this.pumping = false; // after stop() the flag belongs to the new pump
     }
     if (gen === this.gen) this._checkIdle();
   }

@@ -126,10 +126,20 @@ while ($true) {
         $out.left = $b.Left; $out.top = $b.Top; $out.width = $b.Width; $out.height = $b.Height
         $out.cx = $c[0]; $out.cy = $c[1]
       }
-      'move' { [JarvisPc]::MoveTo([int]$r.x, [int]$r.y) }
-      'click' { [JarvisPc]::MoveTo([int]$r.x, [int]$r.y); Start-Sleep -Milliseconds 60; [JarvisPc]::Click([string]$r.button, [int]$r.count) }
-      'drag' { [JarvisPc]::MoveTo([int]$r.x, [int]$r.y); Start-Sleep -Milliseconds 60; [JarvisPc]::Drag([int]$r.x2, [int]$r.y2) }
-      'scroll' { [JarvisPc]::MoveTo([int]$r.x, [int]$r.y); [JarvisPc]::Wheel([int]$r.clicks) }
+      # restore = JARVIS's own pointer: jump to the point, act, and put the user's mouse straight back
+      'move' { if (-not $r.restore) { [JarvisPc]::MoveTo([int]$r.x, [int]$r.y) } }
+      'click' {
+        if ($r.restore) { $u = [JarvisPc]::Cursor(); [void][JarvisPc]::SetCursorPos([int]$r.x, [int]$r.y); Start-Sleep -Milliseconds 25; [JarvisPc]::Click([string]$r.button, [int]$r.count); [void][JarvisPc]::SetCursorPos($u[0], $u[1]) }
+        else { [JarvisPc]::MoveTo([int]$r.x, [int]$r.y); Start-Sleep -Milliseconds 60; [JarvisPc]::Click([string]$r.button, [int]$r.count) }
+      }
+      'drag' {
+        if ($r.restore) { $u = [JarvisPc]::Cursor(); [void][JarvisPc]::SetCursorPos([int]$r.x, [int]$r.y); Start-Sleep -Milliseconds 25; [JarvisPc]::Drag([int]$r.x2, [int]$r.y2); [void][JarvisPc]::SetCursorPos($u[0], $u[1]) }
+        else { [JarvisPc]::MoveTo([int]$r.x, [int]$r.y); Start-Sleep -Milliseconds 60; [JarvisPc]::Drag([int]$r.x2, [int]$r.y2) }
+      }
+      'scroll' {
+        if ($r.restore) { $u = [JarvisPc]::Cursor(); [void][JarvisPc]::SetCursorPos([int]$r.x, [int]$r.y); Start-Sleep -Milliseconds 20; [JarvisPc]::Wheel([int]$r.clicks); Start-Sleep -Milliseconds 30; [void][JarvisPc]::SetCursorPos($u[0], $u[1]) }
+        else { [JarvisPc]::MoveTo([int]$r.x, [int]$r.y); [JarvisPc]::Wheel([int]$r.clicks) }
+      }
       'keys' { [JarvisPc]::Keys([int[]]@($r.vks)) }
       'type' { [JarvisPc]::Type([string]$r.text) }
       default { $out.ok = $false; $out.error = 'unknown op' }

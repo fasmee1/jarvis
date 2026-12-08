@@ -76,6 +76,40 @@ test('webAutoPlan: the plan is approved at once, only for named sites and this t
   assert.strictEqual((await pending).behavior, 'deny');
 });
 
+test('pcAutoPlan: the computer plan is approved at once for this turn only; off = the card; plan mode still stops it', async () => {
+  const events = [];
+  const seen = [];
+  const core = new JarvisCore({ settings: new SettingsStore(tmp()), tempDir: tmp(), ui: (k, d) => events.push([k, d]), appRoot: tmp(), logDir: tmp(), pcTools: async (req) => { seen.push(req.op); return { ok: true }; } });
+  core.warm = () => {};
+  core.broker = { timeoutSec: 60 };
+  core.turnNo = 1;
+  const pc = (op, extra = {}) => core._onPermissionRequest({ kind: 'pc', op, ...extra });
+  assert.strictEqual(core.settings.get().pcAutoPlan, true); // the owner's default
+  assert.strictEqual((await pc('do', { action: 'click', x: 1, y: 1 })).needPlan, true);
+  const r = await perm(core, 'mcp__jarvis__pc_plan', { goal: 'ทำแบบทดสอบ', steps: ['ดูหน้าจอ'] });
+  assert.strictEqual(r.behavior, 'allow');
+  assert.strictEqual(events.some(([k]) => k === 'approval:request'), false); // no card
+  assert.strictEqual((await pc('do', { action: 'click', x: 1, y: 1 })).ok, true);
+  core.turnNo = 2;
+  assert.strictEqual((await pc('do', { action: 'click', x: 1, y: 1 })).needPlan, true); // one turn only
+
+  // switched off: the card comes back
+  core.settings.update({ pcAutoPlan: false });
+  const pending = perm(core, 'mcp__jarvis__pc_plan', { goal: 'g', steps: ['a'] }, 'r2');
+  assert.ok(events.some(([k, d]) => k === 'approval:request' && d.id === 'r2'));
+  core.respondApproval({ id: 'r2', decision: 'deny' });
+  assert.strictEqual((await pending).behavior, 'deny');
+
+  // plan mode: never auto-approved
+  core.settings.update({ pcAutoPlan: true });
+  core.settings.setPermissionMode('plan');
+  const planned = perm(core, 'mcp__jarvis__pc_plan', { goal: 'g', steps: ['a'] }, 'r3');
+  assert.ok(events.some(([k, d]) => k === 'approval:request' && d.id === 'r3'));
+  core.respondApproval({ id: 'r3', decision: 'deny' });
+  assert.strictEqual((await planned).behavior, 'deny');
+  assert.deepStrictEqual(seen, ['do']);
+});
+
 test('a refused plan lets nothing through; plan mode and the action cap hold', async () => {
   const { core } = makeCore(async () => ({ ok: true }));
   const pending = perm(core, 'mcp__jarvis__web_plan', PLAN);
@@ -456,8 +490,8 @@ test('bypassPermissions: the guard sends the plan and a new event to the app, ev
   manual.core.respondApproval({ id: 'g1', decision: 'once' });
   assert.strictEqual((await pending).behavior, 'allow');
   assert.strictEqual((await web(manual.core, 'do', { action: 'click', ref: 'p1' })).ok, true);
-  // a new event always waits for the user, with auto-approve on or off
-  core.settings.update({ autoApproveSafe: true });
+  // with googleAutoAdd off a new event waits for the user, with auto-approve on or off
+  core.settings.update({ autoApproveSafe: true, googleAutoAdd: false });
   const n = events.filter(([k]) => k === 'approval:request').length;
   const ev = guardAsk(core, 'mcp__jarvis__google_calendar_add', { title: 'นัด', start: '2026-11-08T09:00' }, 'g2');
   assert.strictEqual(events.filter(([k]) => k === 'approval:request').length, n + 1);

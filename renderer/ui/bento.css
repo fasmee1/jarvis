@@ -320,7 +320,7 @@ html[data-style="bento"] .view-body { padding: 12px 32px 32px 192px; gap: var(--
 
 /* the common tile */
 html[data-style="bento"] :is(
-  .stab > *:not(h3):not(p),
+  .stab > *:not(h3):not(p):not(hr):not(.btn),
   .diag-body .cut, .diag-cell,
   .todos, .act,
   .tab-body,
@@ -335,36 +335,148 @@ html[data-style="bento"] :is(
 html[data-style="bento"] .micro { font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.14em; color: var(--text-3); }
 html[data-style="bento"] .placeholder { padding: 48px 8px; text-align: center; color: var(--text-3); }
 
-/* ---- SETTINGS: every setting is a tile; long ones are wide ---- */
-html[data-style="bento"] .settings-body { max-width: none; overflow-y: auto; }
-html[data-style="bento"] #settings-tabs { position: sticky; top: 0; z-index: 2; padding-bottom: 6px; background: #000; }
+/* ---- SETTINGS: the menu's bento language ----
+   Left: the tabs as a column of numbered tiles (active = paper, like TALK).
+   Right: a 4-column grid of equal tiles. Each tile reads like a menu tile:
+   caption on top, the control (or switch, top right) anchored to the edge. */
+html[data-style="bento"] .settings-body {
+  max-width: none;
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: 232px minmax(0, 1fr);
+  grid-template-rows: min-content;
+  align-items: start;
+  column-gap: var(--bt-gap);
+}
+html[data-style="bento"] #settings-tabs {
+  grid-column: 1;
+  grid-row: 1 / span 20;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid var(--bt-line);
+  border-radius: 24px;
+  background: #000;
+  counter-reset: stab;
+}
+html[data-style="bento"] #settings-tabs .tab {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 48px;
+  padding: 0 16px;
+  border-radius: 14px;
+  text-align: left;
+  font-size: 14px;
+  font-weight: 500;
+}
+html[data-style="bento"] #settings-tabs .tab::before {
+  counter-increment: stab;
+  content: counter(stab, decimal-leading-zero);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  color: var(--text-3);
+}
+html[data-style="bento"] #settings-tabs .tab.active { background: var(--bt-paper); border-color: var(--bt-paper); color: #000; font-weight: 600; }
+html[data-style="bento"] #settings-tabs .tab.active::before { color: #666; }
+
+html[data-style="bento"] .stab { grid-column: 2; grid-row: 1; padding-top: 0; }
 html[data-style="bento"] .stab:not([hidden]) {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   grid-auto-flow: dense;
   gap: var(--bt-gap);
   align-items: stretch;
-  padding-top: 10px;
+  animation: btView 0.32s cubic-bezier(0.22, 1, 0.36, 1);
 }
-html[data-style="bento"] .stab > label { justify-content: space-between; gap: 10px; color: var(--text-2); }
-html[data-style="bento"] .stab > label.check { flex-direction: row-reverse; justify-content: space-between; align-items: center; gap: 16px; color: var(--text-1); }
-html[data-style="bento"] .stab > :is(label:has(textarea), .field:has(ul), .bypass-box, .row:has(input[type="password"]), div:has(table)) { grid-column: span 2; }
-html[data-style="bento"] .stab > .row { align-content: center; }
+/* every tile: caption on top, control at the bottom */
+html[data-style="bento"] .stab > :is(label, .field, .row) {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: stretch;
+  gap: 14px;
+  min-height: 128px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--text-1);
+  transition: border-color 0.2s ease, background 0.2s ease;
+}
+html[data-style="bento"] .stab > :is(label, .field, .row):hover { border-color: var(--bt-line-hi); }
+html[data-style="bento"] .stab > label > :is(input, select, textarea) { width: 100%; }
+/* switch tiles: the switch sits top right, the text at the bottom (like a menu tile's icon and title) */
+html[data-style="bento"] .stab > label.check { flex-direction: column; align-items: flex-start; justify-content: space-between; cursor: pointer; }
+html[data-style="bento"] .stab > label.check > input { align-self: flex-end; width: 36px; }
+html[data-style="bento"] .stab > label.check:has(input:checked) { border-color: #4a4a4a; background: var(--bt-tile-hi); }
+/* action and key rows: one line, controls side by side */
+html[data-style="bento"] .stab > .row { flex-direction: row; flex-wrap: wrap; align-items: flex-end; align-content: flex-end; justify-content: flex-start; min-height: 0; }
+html[data-style="bento"] .stab > .row > input { flex: 1 1 220px; min-width: 0; }
+html[data-style="bento"] .stab > .row > span:not(:empty) { flex: 1 1 100%; font-family: var(--font-mono); font-size: 12px; color: var(--text-2); }
+html[data-style="bento"] .stab > .row:not(:has(> :not(:empty))),
+html[data-style="bento"] .stab > .row:not(:has(.btn, input)):has(> span:empty) { display: none; }
+html[data-style="bento"] .stab > hr { display: none; }
 html[data-style="bento"] .stab > .field .btn { align-self: flex-start; }
-html[data-style="bento"] .stab > .bypass-box { border-color: rgba(255, 77, 79, 0.4); }
+html[data-style="bento"] .stab > .field .plain-list { color: var(--text-2); }
+html[data-style="bento"] .stab > .btn { grid-column: 1 / -1; justify-self: start; }
+html[data-style="bento"] .stab > ul.list { grid-column: 1 / -1; margin: 0; }
+
+/* wide and tall tiles */
+html[data-style="bento"] .stab > :is(label:has(textarea), .field:has(ul), .bypass-box, .row:has(input[type="password"]), .row:has(input):has(.btn), .row:has(.btn ~ .btn ~ .btn), div:has(table), label:has(select option:nth-child(5))) { grid-column: span 2; }
+html[data-style="bento"] .stab > .bypass-box { border-color: rgba(255, 77, 79, 0.4); background: rgba(255, 77, 79, 0.04); }
+
+/* the tab's intro: the inverted paper tile */
+html[data-style="bento"] .stab > p:first-child:not(.dim) {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 22px 24px;
+  border-radius: var(--bt-r);
+  background: var(--bt-paper);
+  color: #000;
+  font-size: 15px;
+  line-height: 1.6;
+}
+html[data-style="bento"] .stab > p:not(.dim):not(:first-child) { grid-column: 1 / -1; margin: 0; padding: 0 6px; font-size: 13px; }
+/* section headers and footnotes */
 html[data-style="bento"] .stab > h3 {
   grid-column: 1 / -1;
-  margin: 18px 0 0;
-  padding: 0 4px;
+  margin: 22px 0 0;
+  padding: 0 6px;
   border: 0;
   font-family: var(--font-mono);
   font-size: 11px;
   letter-spacing: 0.16em;
   color: var(--text-3);
 }
-html[data-style="bento"] .stab > p { grid-column: 1 / -1; margin: 0; padding: 4px 6px; font-size: 13px; color: var(--text-3); }
+html[data-style="bento"] .stab > p.dim {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 14px 18px;
+  border: 1px dashed var(--bt-line);
+  border-radius: 16px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--text-2);
+}
+
+@media (max-width: 1500px) {
+  html[data-style="bento"] .stab:not([hidden]) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 1100px) {
+  html[data-style="bento"] .settings-body { grid-template-columns: minmax(0, 1fr); }
+  html[data-style="bento"] #settings-tabs { grid-row: 1; flex-direction: row; flex-wrap: wrap; border: 0; padding: 0 0 6px; }
+  html[data-style="bento"] #settings-tabs .tab { min-height: 38px; border-radius: 999px; }
+  html[data-style="bento"] .stab { grid-column: 1; grid-row: 2; }
+  html[data-style="bento"] .stab:not([hidden]) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 @media (max-width: 760px) {
-  html[data-style="bento"] .stab > * { grid-column: auto !important; }
+  html[data-style="bento"] .stab:not([hidden]) { grid-template-columns: minmax(0, 1fr); }
+  html[data-style="bento"] .stab > * { grid-column: auto !important; grid-row: auto !important; }
 }
 
 /* ---- DIAGNOSTICS: usage big, three metric tiles beside it, history and terminal below ---- */
@@ -417,6 +529,6 @@ html[data-style="bento"] .cv-ctl { border-radius: 999px; }
 html[data-style="bento"] .cv-ctl.on { color: #000; background: #fff; border-color: #fff; }
 
 @media (prefers-reduced-motion: reduce) {
-  html[data-style="bento"]:not([data-motion="full"]) :is(.bento-orb, .menu-panel, .view) { animation: none !important; }
+  html[data-style="bento"]:not([data-motion="full"]) :is(.bento-orb, .menu-panel, .view, .stab) { animation: none !important; }
 }
-html[data-style="bento"][data-motion="reduced"] :is(.bento-orb, .menu-panel, .view) { animation: none !important; }
+html[data-style="bento"][data-motion="reduced"] :is(.bento-orb, .menu-panel, .view, .stab) { animation: none !important; }

@@ -1,0 +1,170 @@
+:root {
+  color-scheme: dark;
+  --bg: #03070d; --panel: rgba(40,160,255,.06); --line: rgba(40,160,255,.22); --line-hot: rgba(40,160,255,.55);
+  --blue: #1EAAFF; --blue-hot: #6EC8FF; --icon: #5BE1F0; --orange: #FF8A1F; --error: #FF4D5E; --ok: #3DDC97;
+  --fg: #e6f1ff; --dim: #8396ae;
+  --f-tech: 'Rajdhani', 'Oxanium', 'Noto Sans Thai', system-ui, sans-serif;
+  --f-body: 'Noto Sans Thai', 'Sarabun', system-ui, sans-serif;
+  --safe-b: env(safe-area-inset-bottom, 0px);
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+[hidden] { display: none !important; }
+html, body { margin: 0; height: 100%; }
+body {
+  background:
+    radial-gradient(120% 50% at 50% 0%, rgba(30,170,255,.15), transparent 60%),
+    linear-gradient(rgba(30,170,255,.045) 1px, transparent 1px) 0 0 / 100% 28px,
+    linear-gradient(90deg, rgba(30,170,255,.045) 1px, transparent 1px) 0 0 / 28px 100%,
+    var(--bg);
+  color: var(--fg); font: 16px/1.5 var(--f-body); overflow: hidden;
+}
+button { font: inherit; color: inherit; cursor: pointer; }
+
+/* JARVIS diamond: same shape and colour as the PC tray icon */
+.dia { --s: 64px; position: relative; width: var(--s); height: var(--s); flex: none; }
+.dia::before { content: ''; position: absolute; inset: 14%; background: var(--icon); transform: rotate(45deg); border-radius: 2px;
+  box-shadow: 0 0 calc(var(--s) * .35) rgba(91,225,240,.75), 0 0 calc(var(--s) * .9) rgba(91,225,240,.3); transition: filter .3s; }
+.dia::after { content: ''; position: absolute; width: 28%; height: 28%; right: 0; bottom: 0; border-radius: 50%; background: var(--orange); box-shadow: 0 0 10px var(--orange); opacity: 0; transition: opacity .2s; }
+.dia.big { --s: 128px; }
+.dia.small { --s: 40px; }
+.dia.busy::before { animation: think 1.2s ease-in-out infinite; }
+.dia.speak::before { animation: breathe .45s ease-in-out infinite alternate; }
+.dia.listen::after, .dia.ask::after { opacity: 1; }
+@keyframes think { 50% { filter: brightness(1.6); transform: rotate(135deg); } 100% { transform: rotate(225deg); } }
+@keyframes breathe { to { transform: rotate(45deg) scale(1.14); filter: brightness(1.4); } }
+
+/* pairing */
+.pair { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 32px; text-align: center; }
+.pair h1 { margin: 18px 0 0; font: 700 38px var(--f-tech); letter-spacing: .22em; color: var(--blue-hot); }
+.pair .sub { margin: 0; color: var(--dim); }
+.pairmsg { margin: 22px 0 14px; max-width: 320px; }
+.chip { display: inline-flex; align-items: center; gap: 8px; padding: 6px 14px; border: 1px solid var(--line); background: var(--panel); font-size: 14px; color: var(--blue-hot); margin: 0; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+.dot.off { background: var(--error); box-shadow: 0 0 8px var(--error); }
+
+/* app shell */
+.app { height: 100%; display: flex; flex-direction: column; }
+.top { display: flex; align-items: center; gap: 12px; padding: calc(10px + env(safe-area-inset-top, 0px)) 12px 10px 16px; border-bottom: 1px solid var(--line); background: rgba(3,7,13,.85); backdrop-filter: blur(8px); }
+.who { flex: 1; display: flex; flex-direction: column; line-height: 1.15; min-width: 0; }
+.who b { font: 700 22px var(--f-tech); letter-spacing: .16em; color: var(--blue-hot); }
+.who span { font-size: 13px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.icon-btn { width: 44px; height: 44px; display: grid; place-items: center; border: 1px solid transparent; background: none; border-radius: 10px; }
+.icon-btn:active { background: var(--panel); border-color: var(--line); }
+.icon-btn svg, .round svg { width: 24px; height: 24px; stroke: var(--fg); fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.icon-btn circle { fill: var(--fg); stroke: none; }
+#voiceBtn .mute { display: none; }
+#voiceBtn.off .mute { display: inline; }
+#voiceBtn.off .wave { display: none; }
+#voiceBtn.off svg { stroke: var(--dim); }
+.stop-btn { padding: 8px 16px; border: 1px solid rgba(255,77,94,.6); background: rgba(255,77,94,.12); color: #ff9aa5; font-weight: 600; }
+.menu { position: absolute; right: 12px; top: calc(64px + env(safe-area-inset-top, 0px)); z-index: 5; display: grid; min-width: 220px; border: 1px solid var(--line-hot); background: #071019; box-shadow: 0 12px 40px rgba(0,0,0,.6); }
+.menu button { text-align: left; padding: 14px 16px; border: 0; border-bottom: 1px solid var(--line); background: none; }
+.menu button:last-child { border-bottom: 0; }
+.menu .danger { color: #ff9aa5; }
+.conn { padding: 6px 16px; font-size: 13px; text-align: center; background: rgba(255,138,31,.12); color: var(--orange); border-bottom: 1px solid rgba(255,138,31,.3); }
+
+/* feed */
+.feed { flex: 1; overflow-y: auto; padding: 16px 14px 8px; display: flex; flex-direction: column; gap: 10px; overscroll-behavior: contain; }
+.empty { margin: auto; text-align: center; color: var(--dim); padding: 24px; }
+.empty .dia { margin: 0 auto 18px; }
+.msg { max-width: 86%; padding: 10px 14px; border: 1px solid var(--line); background: var(--panel); white-space: pre-wrap; word-break: break-word; }
+.msg.me { align-self: flex-end; background: rgba(30,170,255,.16); border-color: var(--line-hot); }
+.msg.ai { align-self: flex-start; }
+.msg .tag { display: block; font-size: 12px; color: var(--dim); margin-top: 4px; }
+.card { align-self: stretch; border: 1px solid var(--line-hot); background: rgba(30,170,255,.07); padding: 12px 14px; clip-path: polygon(12px 0, 100% 0, 100% 100%, 0 100%, 0 12px); white-space: pre-wrap; word-break: break-word; }
+.card .t { font: 700 14px var(--f-tech); letter-spacing: .12em; color: var(--blue-hot); margin-bottom: 4px; }
+.notice { align-self: center; max-width: 92%; font-size: 13px; color: var(--dim); text-align: center; padding: 2px 8px; }
+.notice.warn { color: var(--orange); }
+.notice.error { color: #ff9aa5; }
+.ask { align-self: stretch; border: 1px solid rgba(255,138,31,.6); background: rgba(255,138,31,.08); padding: 14px; clip-path: polygon(12px 0, 100% 0, 100% 100%, 0 100%, 0 12px); }
+.ask .t { font: 700 14px var(--f-tech); letter-spacing: .12em; color: var(--orange); }
+.ask p { margin: 6px 0 10px; word-break: break-word; }
+.ask .why { font-size: 13px; color: var(--dim); margin-top: -4px; }
+.ask .row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.ask .row.three { grid-template-columns: 1fr 1fr 1fr; }
+.ask .q { margin: 10px 0 6px; font-weight: 600; }
+.ask .opts { display: flex; flex-wrap: wrap; gap: 8px; }
+.opt { padding: 9px 14px; border: 1px solid var(--line-hot); background: var(--panel); text-align: left; }
+.opt.on { background: rgba(30,170,255,.3); border-color: var(--blue-hot); }
+.opt small { display: block; color: var(--dim); font-size: 12px; }
+.ask input { width: 100%; margin-top: 8px; padding: 10px 12px; border: 1px solid var(--line); background: rgba(0,0,0,.3); color: var(--fg); font: inherit; }
+.ask.done { opacity: .55; }
+.ask.done .row, .ask.done .opts, .ask.done input, .ask.done .send-ans { display: none; }
+.btn { min-height: 46px; padding: 0 14px; border: 1px solid var(--line-hot); background: rgba(30,170,255,.12); font-weight: 600; }
+.btn.ok { border-color: rgba(61,220,151,.6); background: rgba(61,220,151,.14); color: #8ff0c4; }
+.btn.no { border-color: rgba(255,77,94,.6); background: rgba(255,77,94,.12); color: #ff9aa5; }
+.send-ans { width: 100%; margin-top: 10px; }
+.thumbs { display: flex; gap: 6px; margin-top: 6px; }
+.typing { align-self: flex-start; display: flex; gap: 5px; padding: 12px 14px; }
+.typing i { width: 7px; height: 7px; border-radius: 50%; background: var(--blue-hot); animation: blink 1.2s infinite; }
+.typing i:nth-child(2) { animation-delay: .2s; } .typing i:nth-child(3) { animation-delay: .4s; }
+@keyframes blink { 50% { opacity: .2; } }
+
+/* photos waiting to be sent */
+.shots { display: flex; gap: 8px; padding: 8px 14px 0; border-top: 1px solid var(--line); background: rgba(3,7,13,.85); }
+.shot { position: relative; width: 64px; height: 64px; border: 1px solid var(--line-hot); }
+.shot img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.shot button { position: absolute; top: -8px; right: -8px; width: 24px; height: 24px; border-radius: 50%; border: 0; background: var(--error); font-size: 14px; line-height: 1; }
+
+/* input bar */
+.bar { display: flex; align-items: flex-end; gap: 8px; padding: 10px 12px calc(12px + var(--safe-b)); border-top: 1px solid var(--line); background: rgba(3,7,13,.92); }
+.shots:not([hidden]) + .bar { border-top: 0; }
+textarea { flex: 1; min-height: 48px; max-height: 140px; resize: none; padding: 12px 14px; border: 1px solid var(--line-hot); background: var(--panel); color: var(--fg); font: inherit; border-radius: 0; }
+textarea:focus { outline: none; border-color: var(--blue-hot); box-shadow: 0 0 0 1px var(--blue-hot); }
+.round { width: 48px; height: 48px; flex: none; border-radius: 50%; border: 1px solid var(--line-hot); background: rgba(30,170,255,.12); display: grid; place-items: center; }
+.round.mic { background: linear-gradient(180deg, rgba(30,170,255,.55), rgba(30,170,255,.18)); box-shadow: 0 0 16px rgba(30,170,255,.4); }
+.round.mic > svg { display: none; }
+.round.mic[data-mode="mic"] .i-mic, .round.mic[data-mode="send"] .i-send, .round.mic[data-mode="rec"] .i-rec, .round.mic[data-mode="wait"] .i-mic { display: block; }
+.round.mic[data-mode="rec"] { background: rgba(255,77,94,.35); border-color: var(--error); box-shadow: 0 0 0 0 rgba(255,77,94,.6); animation: rec 1.2s infinite; }
+.round.mic[data-mode="wait"] { opacity: .5; }
+@keyframes rec { 70% { box-shadow: 0 0 0 14px rgba(255,77,94,0); } }
+
+.toast { position: fixed; left: 50%; bottom: calc(90px + var(--safe-b)); transform: translateX(-50%); max-width: 90%; padding: 10px 16px; background: #10202e; border: 1px solid var(--line-hot); font-size: 14px; z-index: 10; text-align: center; }
+
+/* ---------- calm style orb (same 3D core as the PC window) ----------
+   Big in the middle while the chat is empty, docks small under the header once messages arrive.
+   --s is the core size; the canvas is 1200/720 of it so the glow has room. */
+@property --s { syntax: '<length>'; inherits: true; initial-value: 0px; }
+.stage { display: none; }
+html.holo-on body { background: radial-gradient(90% 45% at 50% 30%, rgba(8, 123, 255, .12), transparent 70%), #020711; }
+html.holo-on .stage {
+  --s: min(74vw, 40vh, 380px);
+  display: block; position: relative; z-index: 0; flex: none; height: calc(var(--s) * 1.08);
+  pointer-events: none; transition: --s .55s cubic-bezier(.2, .7, .2, 1);
+}
+html.holo-on .app.compact .stage { --s: 112px; }
+html.holo-on .top { position: relative; z-index: 2; }
+html.holo-on .feed, html.holo-on .conn { position: relative; z-index: 1; }
+.holo-canvas {
+  position: absolute; left: 50%; top: 50%; width: calc(var(--s) * 1.667); height: calc(var(--s) * 1.667);
+  transform: translate(-50%, -50%); filter: drop-shadow(0 0 calc(var(--s) * .04) rgba(32, 184, 255, .35));
+}
+.wordmark {
+  position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%); text-align: center; white-space: nowrap;
+  font: 500 calc(var(--s) * .115)/1 var(--f-tech); letter-spacing: .3em; padding-left: .3em; color: #DCEBFF;
+  text-shadow: 0 0 2px rgba(220, 235, 255, .55), 0 0 calc(var(--s) * .1) rgba(32, 184, 255, .8), 0 0 calc(var(--s) * .22) rgba(8, 123, 255, .5);
+}
+/* the orb shows the state now, so the small diamonds step aside */
+html.holo-on #topDia, html.holo-on .empty .dia { display: none; }
+html.holo-on .empty { margin: 0 auto auto; padding-top: 4px; }
+html.holo-on .top { background: rgba(2, 7, 17, .7); }
+/* empty chat: the orb and its hint sit in the middle of the screen */
+html.holo-on .app:not(.compact) .stage { margin-top: auto; }
+html.holo-on .app:not(.compact) .feed { flex: 0 0 auto; margin-bottom: auto; overflow: visible; padding-top: 0; }
+/* pairing screen: the orb takes the big diamond's place */
+html.holo-on .pair .dia { display: none; }
+html.holo-on .pair-stage { --s: min(70vw, 36vh, 340px); transition: none; align-self: stretch; }
+html.holo-on .pair h1 { margin-top: 0; }
+
+/* ---------- QR scanner (pairing screen) ---------- */
+.scan-btn { display: inline-flex; align-items: center; gap: 10px; padding: 0 26px; margin: 0 0 16px; font-size: 17px; color: var(--fg);
+  border-color: var(--blue-hot); background: rgba(30, 170, 255, .2); box-shadow: 0 0 18px rgba(30, 170, 255, .35); }
+.scan-btn svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.scanner { position: fixed; inset: 0; z-index: 20; background: #000; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.scanner video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.scan-frame { position: relative; width: min(70vw, 300px); aspect-ratio: 1; border-radius: 18px; box-shadow: 0 0 0 100vmax rgba(2, 7, 17, .55); }
+.scan-frame::before { content: ''; position: absolute; inset: 0; border-radius: inherit; border: 2px solid var(--blue-hot); box-shadow: 0 0 22px rgba(30, 170, 255, .6); }
+.scan-frame i { position: absolute; left: 8%; right: 8%; top: 10%; height: 2px; background: var(--blue-hot); box-shadow: 0 0 12px var(--blue-hot); animation: scanline 2s ease-in-out infinite alternate; }
+@keyframes scanline { to { top: 90%; } }
+.scan-hint { position: relative; margin: 22px 24px 0; text-align: center; color: var(--fg); text-shadow: 0 1px 6px #000; }
+.scan-close { position: absolute; left: 50%; bottom: calc(28px + var(--safe-b)); transform: translateX(-50%); min-width: 160px; background: rgba(3, 7, 13, .7); }

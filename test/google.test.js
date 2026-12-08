@@ -312,10 +312,22 @@ function makeCore(googleTools) {
 }
 const perm = (core, tool, input, id = 'g1') => core._onPermissionRequest({ id, kind: 'permission', tool_name: tool, tool_use_id: 'tu', input });
 
-test('core: reads need no card; adding an event always shows one and is never remembered', async () => {
+test('core: googleAutoAdd adds an event without a card, logged; plan mode still asks', async () => {
+  const { core, events } = makeCore(async () => ({ ok: true }));
+  assert.strictEqual(core.settings.get().googleAutoAdd, true); // the owner's default: only dangerous actions ask
+  assert.strictEqual((await perm(core, 'mcp__jarvis__google_calendar_add', { summary: 'นัด', start: '2026-12-01T09:00' })).behavior, 'allow');
+  assert.strictEqual(events.some(([k]) => k === 'approval:request'), false);
+  core.settings.setPermissionMode('plan');
+  const pending = perm(core, 'mcp__jarvis__google_calendar_add', { summary: 'นัด', start: '2026-12-01T09:00' }, 'g9');
+  assert.ok(events.some(([k, d]) => k === 'approval:request' && d.id === 'g9'));
+  core.respondApproval({ id: 'g9', decision: 'deny' });
+  assert.strictEqual((await pending).behavior, 'deny');
+});
+
+test('core: reads need no card; with googleAutoAdd off adding an event shows one and is never remembered', async () => {
   const seen = [];
   const { core, events } = makeCore(async (req) => { seen.push(req.op); return { ok: true }; });
-  core.settings.update({ autoApproveSafe: true });
+  core.settings.update({ autoApproveSafe: true, googleAutoAdd: false });
   for (const tool of ['calendar_list', 'mail_search', 'mail_read', 'drive_search']) {
     assert.strictEqual((await perm(core, `mcp__jarvis__google_${tool}`, { query: 'x' })).behavior, 'allow', tool);
   }

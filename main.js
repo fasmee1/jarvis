@@ -43,6 +43,7 @@ const { PACES } = require('./lib/video/presets');
 const { WakeAssets } = require('./lib/installer/wake-assets');
 const { pcm16ToWav } = require('./lib/stt/wav');
 const { trayIconPng } = require('./lib/tray-icon');
+const { createRemote } = require('./lib/remote');
 const webReader = require('./lib/web/reader');
 const { PcDriver } = require('./lib/pc/driver');
 const { PcAgent } = require('./lib/pc/agent');
@@ -131,6 +132,7 @@ const screenWatch = new ScreenWatcher({
 });
 const serial = new SerialMonitor({ onState: (s) => send('serial:state', s) }); // one open COM port at a time
 let tts = null;
+let remote = null; // phone remote: QR pairing + Cloudflare tunnel (lib/remote)
 let geminiTts = null; // Gemini voice + its usage counter (status shown in Settings)
 const awayDigest = new AwayDigest();
 let stt = null;
@@ -167,12 +169,30 @@ let chrome = null; // real Chrome with its own profile, for tasks that need an a
 let overlay = null; // frame + status chip while Claude drives the screen or Chrome (lib/web/overlay.js)
 let overlayAside = false; // JARVIS's window was open when the work began: it stepped aside, the orb waits in the corner, the status is at top centre
 // Computer control (mcp__jarvis__pc_*): while JARVIS uses the mouse and keyboard its window gets out of the
-// way and the orb waits in the bottom-left corner; afterwards both come back.
+// way and the orb waits in the bottom-right corner; afterwards both come back.
 const pcDriver = new PcDriver();
 let pcAside = false;
+const PC_STOP_KEY = 'Control+Alt+End'; // stops computer control while JARVIS uses its own pointer
+const PC_ACT_TEXT = { click: 'กำลังคลิก', double_click: 'กำลังดับเบิลคลิก', right_click: 'กำลังคลิกขวา', move: 'กำลังชี้', drag: 'กำลังลาก', scroll: 'กำลังเลื่อน' };
 const pcAgent = new PcAgent({
   driver: pcDriver,
+  ownPointer: () => !!(settings && settings.get().pcOwnPointer),
+  // draw the JARVIS pointer where it acts (the driver works in physical pixels, the overlay in DIPs)
+  onAct: (p) => {
+    if (!overlay) return;
+    const d = process.platform === 'win32' ? screen.screenToDipPoint({ x: p.x, y: p.y }) : { x: p.x, y: p.y };
+    overlay.pointer(d);
+    overlay.begin(`${PC_ACT_TEXT[p.action] || 'กำลังทำงาน'} · Ctrl+Alt+End หยุด`, 'desktop');
+  },
   onStart: () => {
+    try {
+      if (settings && settings.get().pcOwnPointer) {
+        globalShortcut.register(PC_STOP_KEY, () => {
+          pcAgent.halt();
+          send('notice', { level: 'warn', text: 'หยุดควบคุมคอมพิวเตอร์แล้ว (Ctrl+Alt+End)' });
+        });
+      }
+    } catch { /* the key is taken: the stop still works by voice / the stop button */ }
     pcAside = !!win && !win.isDestroyed() && win.isVisible() && !win.isMinimized();
     if (win && !win.isDestroyed()) {
       if (win.isFullScreen()) win.setFullScreen(false);
@@ -180,10 +200,15 @@ const pcAgent = new PcAgent({
     }
     if (orb) {
       orb.show({ force: true });
-      orb.park(screen.getPrimaryDisplay().workArea, 'left');
+      orb.park(screen.getPrimaryDisplay().workArea, 'right');
     }
   },
   onStop: () => {
+    try { globalShortcut.unregister(PC_STOP_KEY); } catch { /* not registered */ }
+    if (overlay) {
+      overlay.pointer(null);
+      if (overlay.source === 'desktop') overlay.end();
+    }
     if (orb) orb.unpark();
     if (pcAside) restoreMain();
     pcAside = false;
@@ -534,6 +559,12 @@ function registerIpc() {
     const text = v.str(p.text ?? '', 20000, 'text');
     const images = p.images === undefined ? [] : p.images;
     if (!Array.isArray(images) || images.length > 4) throw new Error('แนบภาพได้ไม่เกิน 4 ภาพ');
+    // "เชื่อมมือถือ" / "ตัดการเชื่อมมือถือ": handled here, no Claude turn
+    const remoteCmd = !images.length && remote ? remote.command(text) : null;
+    if (remoteCmd) {
+      if (remoteCmd === 'pair') { remote.pair(); coreUi('tts:announce', { text: 'เปิด QR สำหรับเชื่อมมือถือบนจอแล้วครับ' }); } else remote.stop();
+      return { ok: true, local: true };
+    }
     images.forEach((x, i) => v.str(x, 9 * 1024 * 1024, `images[${i}]`));
     const t0 = v.num(p.t0, 't0', { optional: true, min: 0 });
     const imageSource = p.imageSource === undefined ? 'camera' : v.oneOf(p.imageSource, ['camera', 'screen', 'pasted'], 'imageSource');
@@ -1489,6 +1520,8 @@ function updateTray() {
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: 'เปิด JARVIS', click: restoreFromTray },
     { label: 'ปิด Hands-free', enabled: hf.on, click: () => send('hf:command', { action: 'off' }) },
+    { label: 'เชื่อมมือถือ (QR)', click: () => remote && remote.pair() },
+    { label: 'ตัดการเชื่อมมือถือ', click: () => remote && remote.stop() },
     { type: 'separator' },
     { label: 'ออกจากแอป', click: () => app.quit() },
   ]));
@@ -1609,6 +1642,7 @@ app.whenReady().then(async () => {
   wakeAssets = new WakeAssets({ dataDir: path.join(userData, 'handsfree') });
   const coreUi = (channel, payload) => {
     send(channel, payload);
+    if (remote) remote.push(channel, payload);
     approvalFeed(channel, payload);
     trackDesktopControl(overlay, channel, payload);
   };
@@ -1676,6 +1710,23 @@ app.whenReady().then(async () => {
     }),
   });
   projects.restore(); // background projects of the last run come back idle; their conversations resume on the next task
+  remote = createRemote({
+    BrowserWindow,
+    appRoot: APP_ROOT,
+    getCore: () => core,
+    respondApproval: (r) => projects.respondApproval('main', { id: r.id, decision: r.decision, answers: answersArg(r.answers) }),
+    synthesize: async (text) => {
+      const s = settings.get();
+      // no voice set: use the same neural voice the PC picks first; '' would mean the robotic Windows voice
+      const wav = await tts.synthesize(String(text).slice(0, 1000), { voice: s.ttsVoice || EdgeTts.DEFAULT_VOICE, rate: s.ttsRate || 1, pitch: 1 });
+      return Buffer.from(wav.buffer, wav.byteOffset, wav.byteLength);
+    },
+    transcribe: (pcm) => stt.transcribe(pcm),
+    notice: (text, level = 'info') => send('notice', { level, text }),
+    showUser: (m) => send('remote:user', m),
+    pageUrl: () => settings.get().remotePageUrl,
+    say: (text) => coreUi('tts:announce', { text }),
+  });
   usage = new UsageService({
     dataDir: userData,
     onChange: (snap) => send('usage', snap),
@@ -1819,6 +1870,7 @@ app.on('will-quit', () => {
   if (orb) orb.destroy();
   if (projects) projects.disposeAll(); // every project's CLI tree: taskkill /T
   else if (core) core.cleanup();
+  if (remote) remote.dispose();
   if (tts) tts.dispose();  if (stt) stt.dispose();
   if (video) video.cancel(); // ffmpeg / whisper trees are killed
 });

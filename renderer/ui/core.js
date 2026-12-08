@@ -66,7 +66,7 @@ const SWEEP = 8; // seconds per radar sweep turn
 
 // Boot parameters (tweened by ui/boot.js). FULL = normal operation.
 // HUD style: teal rings and glow (tints replace the neutral white / cyan of the calm style)
-const HUD = { accent: [44, 240, 210], ring: [44, 240, 210], orange: [255, 138, 42] };
+const HUD = { accent: [40, 160, 255], ring: [40, 160, 255], orange: [255, 138, 42] };
 const FULL = { rings: 1, arc: 1, lines: null, nodes: 99, order: [], logo: 1 };
 const rgba = (c, a) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
 const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);

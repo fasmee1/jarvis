@@ -151,6 +151,7 @@ const EVENTS = [
   'app-state',
   'settings',
   'chat:item',
+  'remote:user',
   'notice',
   'turn:start',
   'turn:result',

@@ -3,3 +3,4 @@ node_modules/
 .jarvis-temp/
 *.log
 renderer/dev/
+dist/

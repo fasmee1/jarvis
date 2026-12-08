@@ -75,6 +75,31 @@ test('pc agent: the user moving the mouse stops control for the rest of the task
   assert.strictEqual(d.calls.filter((c) => c.op === 'click').length, clicks, 'nothing more was clicked');
 });
 
+test('pc agent, own pointer: the user moving the mouse does not stop it, the mouse is given back, halt() stops it', async () => {
+  const d = fakeDriver();
+  const acts = [];
+  let stopped = 0;
+  const a = new PcAgent({ driver: d, settle: 0, ownPointer: () => true, onAct: (p) => acts.push(p), onStop: () => stopped++ });
+  await a.call({ op: 'look' });
+  d.cursor = { x: 1500, y: 900 }; // the user keeps using their mouse
+  const r = await a.call({ op: 'do', action: 'click', x: 640, y: 360 });
+  assert.strictEqual(r.ok, true);
+  const click = d.calls.find((c) => c.op === 'click');
+  assert.deepStrictEqual([click.x, click.y, click.restore], [960, 540, true], 'clicks at the point and restores the mouse');
+  assert.deepStrictEqual(acts.map((p) => [p.x, p.y, p.action]), [[960, 540, 'click']], 'the JARVIS pointer is drawn there');
+  assert.strictEqual(d.calls.some((c) => c.op === 'cursor'), false, 'no takeover check');
+  d.cursor = { x: 10, y: 10 };
+  assert.strictEqual((await a.call({ op: 'do', action: 'scroll', direction: 'down' })).ok, true);
+  assert.strictEqual(d.calls.find((c) => c.op === 'scroll').restore, true);
+
+  a.halt();
+  assert.strictEqual(stopped, 1);
+  const after = await a.call({ op: 'do', action: 'click', x: 1, y: 1 });
+  assert.strictEqual(after.stopped, true);
+  assert.match(after.error, /กดปุ่มสั่งหยุด/);
+  assert.strictEqual(d.calls.filter((c) => c.op === 'click').length, 1, 'nothing more was clicked');
+});
+
 test('orb parks bottom-left for computer control', () => {
   const wa = { x: 0, y: 0, width: 1920, height: 1040 };
   const left = G.defaultPos(wa, 120, 'left');

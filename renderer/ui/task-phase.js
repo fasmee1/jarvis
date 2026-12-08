@@ -40,3 +40,17 @@ export function toolPhase(name, input) {
   if (!t) return verb;
   return `${verb} ${t.length > MAX_TARGET ? `${t.slice(0, MAX_TARGET - 1)}…` : t}`;
 }
+
+const SLOW_MS = 5000; // nothing new for this long: say why we are waiting
+const VERY_SLOW_MS = 15000;
+
+/** The pill text, with a plain explanation once a wait gets long. quietMs: time since the last sign of progress. */
+export function waitPhase(phase, { state, quietMs = 0, compacting = false } = {}) {
+  if (!phase || state === 'AWAITING_APPROVAL') return phase;
+  if (compacting) return 'กำลังย่อบทสนทนาที่ยาว รอสักครู่';
+  if (quietMs < SLOW_MS) return phase;
+  if (state === 'TOOL_RUNNING') return `${phase} · ขั้นนี้ใช้เวลาหน่อย`;
+  if (state === 'THINKING') return quietMs < VERY_SLOW_MS ? 'รอ Claude เริ่มตอบ' : 'Claude ตอบช้ากว่าปกติ ยังรออยู่';
+  if (state === 'STREAMING') return 'รอข้อความส่วนต่อไป';
+  return phase;
+}

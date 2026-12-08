@@ -154,19 +154,6 @@ export function maskTargets(view, rand = Math.random) {
     const vx = view[i * 3];
     const vy = view[i * 3 + 1];
     const vz = view[i * 3 + 2];
-    // ~1% become loose dust floating around the mask (never on the face, so the openings stay dark)
-    if (rand() < 0.01) {
-      let dx = 0;
-      let dy = 0;
-      do {
-        dx = (rand() * 2 - 1) * 1.5;
-        dy = (rand() * 2 - 1) * 1.4;
-      } while (insideFace(dx * 0.92, dy * 0.92));
-      mask[i * 3] = dx;
-      mask[i * 3 + 1] = dy;
-      mask[i * 3 + 2] = rand() * 0.8 - 0.6;
-      continue;
-    }
     // disc → mask: keep the direction, scale the radius to the silhouette in that direction
     const rho = Math.min(1, Math.hypot(vx, vy));
     const phi = Math.atan2(vy, vx);

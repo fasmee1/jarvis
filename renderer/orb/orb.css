@@ -193,7 +193,7 @@ button { font: inherit; color: inherit; background: none; border: none; padding:
 
 /* ---- HUD: holographic instrument. Teal on near-black, orange for the live arc, cut corners, glow ---- */
 html[data-style="hud"] {
-  --accent: #00E5FF; --acc-rgb: 0, 229, 255;
+  --accent: #1EAAFF; --acc-rgb: 30, 170, 255;
   --amber: #FF8A1F; --amber-rgb: 255, 138, 31;
   --err: #FF4D5E; --err-rgb: 255, 77, 94;
   --text-1: #DDF9FF; --text-2: #7FB8CC; --text-3: #4F8296;
@@ -202,15 +202,15 @@ html[data-style="hud"] {
   --cut: 12px;
   --font-ui: 'Rajdhani', 'Oxanium', 'IBM Plex Sans Thai', 'Segoe UI', system-ui, sans-serif;
 }
-html[data-style="hud"] .glass { box-shadow: 0 0 0 1px rgba(0, 229, 255, 0.35), inset 0 0 14px rgba(0, 229, 255, 0.12), 0 0 12px rgba(0, 229, 255, 0.25), 0 4px 14px rgba(0, 0, 0, 0.6); }
-html[data-style="hud"] .orb:hover .glass { box-shadow: 0 0 0 1px rgba(0, 229, 255, 0.7), inset 0 0 16px rgba(0, 229, 255, 0.2), 0 0 18px rgba(0, 229, 255, 0.45), 0 4px 14px rgba(0, 0, 0, 0.6); }
-html[data-style="hud"] .ticks path { stroke: rgba(0, 229, 255, 0.5); }
-html[data-style="hud"] .hud .hair { stroke: rgba(0, 229, 255, 0.3); }
-html[data-style="hud"] .hud .hair.dim, html[data-style="hud"] .hud .hair.track { stroke: rgba(0, 229, 255, 0.16); }
-html[data-style="hud"] .hud .seg { stroke: rgba(0, 229, 255, 0.22); }
-html[data-style="hud"] .hud .node { fill: #3FF5FF; }
+html[data-style="hud"] .glass { box-shadow: 0 0 0 1px rgba(30, 170, 255, 0.35), inset 0 0 14px rgba(30, 170, 255, 0.12), 0 0 12px rgba(30, 170, 255, 0.25), 0 4px 14px rgba(0, 0, 0, 0.6); }
+html[data-style="hud"] .orb:hover .glass { box-shadow: 0 0 0 1px rgba(30, 170, 255, 0.7), inset 0 0 16px rgba(30, 170, 255, 0.2), 0 0 18px rgba(30, 170, 255, 0.45), 0 4px 14px rgba(0, 0, 0, 0.6); }
+html[data-style="hud"] .ticks path { stroke: rgba(30, 170, 255, 0.5); }
+html[data-style="hud"] .hud .hair { stroke: rgba(30, 170, 255, 0.3); }
+html[data-style="hud"] .hud .hair.dim, html[data-style="hud"] .hud .hair.track { stroke: rgba(30, 170, 255, 0.16); }
+html[data-style="hud"] .hud .seg { stroke: rgba(30, 170, 255, 0.22); }
+html[data-style="hud"] .hud .node { fill: #6EC8FF; }
 html[data-style="hud"] .hud .node.on { fill: var(--amber); }
-html[data-style="hud"] .hud .node-ring { stroke: rgba(0, 229, 255, 0.55); }
+html[data-style="hud"] .hud .node-ring { stroke: rgba(30, 170, 255, 0.55); }
 html[data-style="hud"] .segs circle { stroke: var(--accent); }
 /* orange live arc with glow, like the orange segments on the HUD ring */
 html[data-style="hud"] .arc { filter: drop-shadow(0 0 4px rgba(255, 138, 31, 0.8)); }
@@ -218,18 +218,18 @@ html[data-style="hud"] .arc circle { stroke: var(--amber); stroke-width: 3; }
 html[data-style="hud"] .orb.listening .arc circle { stroke: #FFC38A; }
 html[data-style="hud"] .orb.error .arc { filter: drop-shadow(0 0 4px rgba(255, 77, 94, 0.8)); }
 /* emblem like the HUD reactor: slight blue / cyan colour split on both sides, then the glow */
-html[data-style="hud"] .logo { fill: #3FF5FF; filter: drop-shadow(calc(var(--s) * -0.016) 0 0 rgba(70, 150, 255, 0.6)) drop-shadow(calc(var(--s) * 0.016) 0 0 rgba(0, 229, 255, 0.6)) drop-shadow(0 0 calc(var(--s) * 0.04) #00E5FF) drop-shadow(0 0 calc(var(--s) * 0.09) rgba(0, 229, 255, 0.55)); }
+html[data-style="hud"] .logo { fill: #6EC8FF; filter: drop-shadow(calc(var(--s) * -0.016) 0 0 rgba(70, 150, 255, 0.6)) drop-shadow(calc(var(--s) * 0.016) 0 0 rgba(30, 170, 255, 0.6)) drop-shadow(0 0 calc(var(--s) * 0.04) #1EAAFF) drop-shadow(0 0 calc(var(--s) * 0.09) rgba(30, 170, 255, 0.55)); }
 html[data-style="hud"] .orb.listening .logo { fill: #FFC38A; filter: drop-shadow(0 0 calc(var(--s) * 0.05) rgba(255, 138, 31, 0.9)); }
 html[data-style="hud"] .orb.error .logo { fill: var(--err); }
 html[data-style="hud"] .orb.muted .logo { fill: var(--text-3); filter: none; }
 html[data-style="hud"] .ring circle { stroke: var(--accent); }
 html[data-style="hud"] .orb.listening .ring circle { stroke: #FFC38A; }
-html[data-style="hud"] .badge { background: #04101C; border-color: rgba(0, 229, 255, 0.4); stroke: var(--accent); }
-html[data-style="hud"] .frame .base { stroke: rgba(0, 229, 255, 0.28); }
+html[data-style="hud"] .badge { background: #04101C; border-color: rgba(30, 170, 255, 0.4); stroke: var(--accent); }
+html[data-style="hud"] .frame .base { stroke: rgba(30, 170, 255, 0.28); }
 html[data-style="hud"] .frame .acc { stroke: var(--amber); stroke-width: 2; }
 html[data-style="hud"] .tip, html[data-style="hud"] .you, html[data-style="hud"] .row .link { font-family: 'Rajdhani', 'Oxanium', 'IBM Plex Sans Thai', sans-serif; letter-spacing: 0.05em; }
 html[data-style="hud"] .chip { border-radius: 0; }
-html[data-style="hud"] .form input { border-radius: 0; border-color: rgba(0, 229, 255, 0.3); background: rgba(0, 229, 255, 0.04); }
+html[data-style="hud"] .form input { border-radius: 0; border-color: rgba(30, 170, 255, 0.3); background: rgba(30, 170, 255, 0.04); }
 
 /* ---- HUD: same arc layers as the main reactor (hud-reactor.js), turning at its standby speeds (6 / -9 deg/s) ---- */
 .hx { display: none; position: absolute; inset: 0; width: 100%; height: 100%; fill: none; pointer-events: none; }
@@ -238,7 +238,7 @@ html[data-style="hud"] .hx { display: block; }
 .hx .dor { stroke: var(--amber); stroke-width: 1.5; stroke-dasharray: 2 1.6; opacity: 0.9; }
 .hx .or { stroke: var(--amber); stroke-width: 2.2; filter: drop-shadow(0 0 2px rgba(255, 138, 31, 0.8)); }
 .hx .or.in { stroke-width: 2.4; }
-.hx .cy { stroke: #3FF5FF; stroke-width: 1.8; filter: drop-shadow(0 0 2px rgba(0, 229, 255, 0.7)); }
+.hx .cy { stroke: #6EC8FF; stroke-width: 1.8; filter: drop-shadow(0 0 2px rgba(30, 170, 255, 0.7)); }
 .orb.idle .hx-a { animation: spin-cw 60s linear infinite; }
 .orb.idle .hx-b { animation: spin-back 40s linear infinite; }
 .orb.thinking .hx-a { animation: spin-cw 3s linear infinite; }
@@ -248,7 +248,7 @@ html[data-style="hud"] .hx { display: block; }
 .orb.error .hx .or, .orb.error .hx .dor, .orb.error .hx .cy { stroke: var(--err); }
 .orb.muted .hx { display: none; }
 /* wide block ring like the reactor's, in dim teal; lit by the standby wave */
-html[data-style="hud"] .hud .seg { stroke: rgba(0, 229, 255, 0.2); stroke-width: 4.5; stroke-dasharray: 0.62 0.38; }
+html[data-style="hud"] .hud .seg { stroke: rgba(30, 170, 255, 0.2); stroke-width: 4.5; stroke-dasharray: 0.62 0.38; }
 html[data-style="hud"] .segs circle { stroke-width: 4.5; stroke-dasharray: 0.62 0.38; }
 @media (prefers-reduced-motion: reduce) { .hx { animation: none !important; } }
 

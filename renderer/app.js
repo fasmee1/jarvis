@@ -30,7 +30,7 @@ import { OrbBridge } from './orb-bridge.js';
 import { checkReport, diffReport, undoLines } from './ui/code-report.js';
 import { ProjectsPanel } from './ui/projects.js';
 import { TaskStatus } from './ui/task-status.js';
-import { toolPhase } from './ui/task-phase.js';
+import { toolPhase, waitPhase } from './ui/task-phase.js';
 import { VideoEditor } from './ui/video-editor.js';
 import { buildToolRow, finishRow, diffDetails, historyToolRow, historyResultRow, historyBlockRow } from './ui/tool-row.js';
 
@@ -123,15 +123,21 @@ const TASK_PHASE = { THINKING: 'กำลังคิด', STREAMING: 'กำล
 /** Task status pill: the latest command, what JARVIS is doing now, elapsed time. */
 function updateTaskStatus() {
   const phase = TASK_PHASE[S.coreState] || '';
+  const doing = S.coreState === 'TOOL_RUNNING' && S.toolName ? toolPhase(S.toolName, S.toolInput)
+    : S.coreState === 'AWAITING_APPROVAL' && S.approvals[0] && S.approvals[0].questions ? 'รอคุณตอบคำถาม' : phase;
   taskStatus.update({
     running: !!phase,
     command: S.lastUserText || '',
-    phase: S.coreState === 'TOOL_RUNNING' && S.toolName ? toolPhase(S.toolName, S.toolInput)
-      : S.coreState === 'AWAITING_APPROVAL' && S.approvals[0] && S.approvals[0].questions ? 'รอคุณตอบคำถาม' : phase,
+    phase: waitPhase(doing, {
+      state: S.coreState,
+      quietMs: S.quietSince ? Date.now() - S.quietSince : 0,
+      compacting: !!(S.app && S.app.context && S.app.context.compacting),
+    }),
     attention: S.coreState === 'AWAITING_APPROVAL',
     step: S.stepInfo,
   });
 }
+setInterval(() => { if (taskStatus.running) updateTaskStatus(); }, 1000);
 const home = new Home({
   onOpen: (name) => sections.show(name),
   onCoreClick: () => voiceButton(),
@@ -473,7 +479,11 @@ let curText = null;
 
 function addUserMsg(text, image, source = 'camera') {
   const m = el('div', { class: 'msg user' });
-  if (source === 'pasted') {
+  if (source === 'remote') {
+    const list = [].concat(image || []);
+    m.append(el('div', { class: 'cam-badge', text: list.length ? '📱 จากมือถือ (แนบภาพ)' : '📱 จากมือถือ' }));
+    for (const src of list) m.append(el('img', { class: 'thumb', src, alt: 'ภาพจากมือถือ' }));
+  } else if (source === 'pasted') {
     const list = [].concat(image || []);
     m.append(el('div', { class: 'cam-badge', text: '📋 แนบภาพที่วาง' }));
     for (const src of list) m.append(el('img', { class: 'thumb', src, alt: 'ภาพที่วาง' }));
@@ -633,6 +643,7 @@ function finishToolRow(a) {
 }
 
 function onChatItem(item) {
+  S.quietSince = Date.now();
   const m = ensureAssistant();
   if (item.type === 'text') {
     S.replyText += item.text;
@@ -702,6 +713,7 @@ function selectTab(name) {
 const acts = new Map();
 
 function onActivity(a) {
+  S.quietSince = Date.now();
   if (a.kind === 'tool-use' && a.name === 'WebSearch' && !a.parent) resultViewer.searchStarted(a.input && a.input.query);
   if (a.kind === 'tool-use') addToolRow(a);
   else if (a.kind === 'tool-result') finishToolRow(a);
@@ -2033,10 +2045,10 @@ function applyMode(mode) {
 // ---------------- settings dialog ----------------
 
 const FIELDS = {
-  text: ['claudePath', 'ffmpegPath', 'model', 'userProfile', 'azureRegion', 'pushToTalkKey', 'orbShortcut', 'geminiVoice'],
+  text: ['claudePath', 'ffmpegPath', 'model', 'userProfile', 'azureRegion', 'pushToTalkKey', 'orbShortcut', 'geminiVoice', 'remotePageUrl'],
   num: ['approvalTimeoutSec', 'geminiDailyCap', 'vadSilenceMs', 'screenWatchIntervalSec', 'screenWatchMaxMin', 'webSpeed', 'snapshotWidth', 'snapshotHeight'],
   float: ['ttsRate', 'snapshotQuality'],
-  bool: ['persistentProcess', 'ttsGemini', 'guardEnabled', 'confirmVoiceBeforeSend', 'autoApproveSafe', 'visionOverlay', 'webOverlay', 'orbEnabled', 'orbOnTopFullscreen', 'orbAutoFade', 'orbAutoOpenResults'],
+  bool: ['persistentProcess', 'ttsGemini', 'guardEnabled', 'confirmVoiceBeforeSend', 'autoApproveSafe', 'pcAutoPlan', 'pcOwnPointer', 'googleAutoAdd', 'visionOverlay', 'webOverlay', 'orbEnabled', 'orbOnTopFullscreen', 'orbAutoFade', 'orbAutoOpenResults'],
   select: ['tokenMode', 'sttProvider', 'whisperModel', 'micDeviceId', 'speakerDeviceId', 'cameraDeviceId', 'orbSize', 'pushToTalkMode'],
 };
 
@@ -2158,7 +2170,7 @@ function openSettings(tab = 'claude') {
   refreshInstallStatus();
   if (sections.current !== 'settings') sections.show('settings');
   for (const b of $('settings-tabs').querySelectorAll('.tab')) b.classList.toggle('active', b.dataset.stab === tab);
-  for (const t of ['claude', 'perm', 'voice', 'camera', 'handsfree', 'display', 'web', 'memory', 'video']) $(`stab-${t}`).hidden = t !== tab;
+  for (const t of ['claude', 'perm', 'voice', 'camera', 'handsfree', 'display', 'web', 'google', 'memory', 'video']) $(`stab-${t}`).hidden = t !== tab;
   if (tab === 'memory') fillMemory();
   if (tab === 'video') refreshFfmpegStatus();
 }
@@ -2528,12 +2540,20 @@ async function onPasteImages(e) {
     .filter(Boolean);
   if (!files.length) return; // plain text: let the box paste it as usual
   e.preventDefault();
+  await addImages(files);
+}
+
+/** Pasted or picked pictures go to the same tray and are sent with the next message. */
+async function addImages(files) {
   for (const f of files) {
-    if (pastedImages.length >= MAX_PASTED) return notice(`วางภาพได้ไม่เกิน ${MAX_PASTED} ภาพต่อข้อความ`, 'warn', null, 4000);
+    if (pastedImages.length >= MAX_PASTED) {
+      notice(`แนบภาพได้ไม่เกิน ${MAX_PASTED} ภาพต่อข้อความ`, 'warn', null, 4000);
+      break;
+    }
     try {
       pastedImages.push(await pastedToDataUrl(f));
     } catch {
-      notice('อ่านภาพที่วางไม่ได้ ลองรูปแบบอื่นดูครับ', 'warn', null, 4000);
+      notice('อ่านภาพนี้ไม่ได้ ลองรูปแบบอื่นดูครับ', 'warn', null, 4000);
     }
   }
   paintPasted();
@@ -2548,9 +2568,17 @@ function wireAttachments() {
     menu.hidden = !menu.hidden;
     if (!menu.hidden) menu.querySelector('button').focus();
   };
+  const imageInput = $('image-input');
+  imageInput.addEventListener('change', async () => {
+    const files = [...imageInput.files].filter((f) => f.type.startsWith('image/'));
+    imageInput.value = ''; // so picking the same picture again still fires
+    if (files.length) await addImages(files);
+    $('input').focus();
+  });
   for (const b of menu.querySelectorAll('button')) {
     b.onclick = async () => {
       closeMenu();
+      if (b.dataset.kind === 'image') return imageInput.click();
       showAttachResult(await api.invoke('attach:choose', b.dataset.kind).catch((err) => notice(err.message, 'error')));
     };
   }
@@ -2589,7 +2617,13 @@ function wireAttachments() {
 }
 
 function wireEvents() {
+  // a message sent from the phone remote: show it in the chat like one typed here
+  api.on('remote:user', (m) => {
+    const images = Array.isArray(m && m.images) ? m.images.filter((x) => typeof x === 'string' && x.startsWith('data:image/')) : [];
+    addUserMsg(String((m && m.text) || ''), images, 'remote');
+  });
   api.on('state', ({ state, tool }) => {
+    if (state !== S.coreState) S.quietSince = Date.now();
     S.coreState = state;
     S.busy = !['STANDBY', 'ERROR'].includes(state);
     S.toolName = state === 'TOOL_RUNNING' && tool ? String(tool) : '';
@@ -2608,6 +2642,7 @@ function wireEvents() {
     resultViewer.startTurn();
     waitTalk.start();
     S.stepInfo = null;
+    S.quietSince = Date.now();
     S.turnSpokenChars = 0;
     curMsg = null;
     curText = null;

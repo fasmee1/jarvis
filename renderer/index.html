@@ -180,7 +180,9 @@
                 <div id="attach-menu" class="attach-menu" role="menu" hidden>
                   <button type="button" role="menuitem" data-kind="folder">📁 เพิ่มโฟลเดอร์</button>
                   <button type="button" role="menuitem" data-kind="file">📄 แนบไฟล์</button>
+                  <button type="button" role="menuitem" data-kind="image">🖼️ แนบรูปภาพ</button>
                 </div>
+                <input id="image-input" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/bmp" multiple hidden>
               </div>
               <textarea id="input" rows="1" maxlength="20000" placeholder="พิมพ์ข้อความ หรือ /คำสั่ง แล้วกด Enter (Shift+Enter ขึ้นบรรทัดใหม่)" aria-label="ข้อความถึง JARVIS"></textarea>
               <div class="cv-actions">
@@ -684,6 +686,9 @@
       </div>
       <div class="stab" id="stab-perm" hidden>
         <label class="check"><input id="s-autoApproveSafe" type="checkbox"> ไม่ต้องถามเมื่อปลอดภัย — ติดตั้งแพ็กเกจในโปรเจกต์ (npm install, npx create-next-app, pip install), build/test, git add/commit, อ่านและแก้ไฟล์ในโปรเจกต์หรือโฟลเดอร์ที่แนบ ส่วนการลบ, git push, ติดตั้งแบบ global/admin และไฟล์ลับ (.env, กุญแจ SSH) ยังถามเสมอ</label>
+        <label class="check"><input id="s-pcAutoPlan" type="checkbox"> อนุมัติแผนควบคุมคอมพิวเตอร์อัตโนมัติ — ไม่ต้องกดอนุมัติทุกครั้ง · ถามก่อนเฉพาะการจ่ายเงินและการลบ</label>
+        <label class="check"><input id="s-googleAutoAdd" type="checkbox"> เพิ่มนัดในปฏิทิน Google โดยไม่ต้องถาม (ไม่เชิญใครและไม่ส่งอีเมล ลบเองได้ในปฏิทิน)</label>
+        <label class="check"><input id="s-pcOwnPointer" type="checkbox"> JARVIS ใช้ตัวชี้เมาส์ของตัวเอง — คลิกแล้วคืนเมาส์ให้คุณทันที ใช้เมาส์ต่อได้ไม่ขัดกัน · กด Ctrl+Alt+End เพื่อสั่งหยุด · ปิด = ใช้เมาส์ร่วมกัน ขยับเมาส์เมื่อไหร่ JARVIS หยุด</label>
         <label>เวลารออนุญาต (วินาที) ก่อนปฏิเสธอัตโนมัติ<input id="s-approvalTimeoutSec" type="number" min="10" max="3600"></label>
         <div class="field bypass-box">
           <div><b>เปิด bypassPermissions</b> — Claude ทำทุกอย่างโดยไม่ถาม พิมพ์คำว่า <b>ยืนยัน</b> แล้วกดปุ่ม</div>
@@ -845,6 +850,9 @@
         <label class="check"><input id="s-orbAutoOpenResults" type="checkbox"> เปิดหน้าต่างอัตโนมัติเมื่อมีผลลัพธ์ (ค้นหา ข่าว YouTube เว็บ)</label>
         <label>คีย์ลัดเริ่มฟังจากทุกที่ (แม้ซ่อนไอคอน)<input id="s-orbShortcut" type="text" placeholder="Control+Shift+Space"></label>
         <div class="row"><button id="s-orb-reset" class="btn small">รีเซ็ตตำแหน่งไอคอน</button></div>
+        <h3>แอป JARVIS บนมือถือ (ไม่บังคับ)</h3>
+        <p class="dim">ใส่ที่อยู่หน้า GitHub Pages ที่อัปหน้ารีโมตไว้ (สร้างไฟล์ด้วยคำสั่ง npm run remote:pages) แล้วติดตั้งเป็นแอปบนมือถือครั้งเดียว QR จะพาเข้าแอปนั้นทุกครั้ง เว้นว่างไว้ = ใช้แบบเดิม</p>
+        <label>ที่อยู่หน้ารีโมต<input id="s-remotePageUrl" type="url" placeholder="https://ชื่อผู้ใช้.github.io/jarvis-remote/"></label>
         <h3>แผนที่ 3D แบบ Google Earth (ไม่บังคับ)</h3>
         <p class="dim">ใส่อย่างใดอย่างหนึ่ง แผนที่จะมีปุ่ม "Earth" — ตึกและต้นไม้เป็นภาพถ่าย 3D สีจริงทุกด้าน ใช้เครื่องมากกว่าโหมดดาวเทียม</p>
         <div class="row"><input id="s-ion-key" type="password" placeholder="Cesium ion access token จาก ion.cesium.com — ฟรี ไม่ต้องใช้บัตร (เก็บแบบเข้ารหัส)"><button id="s-ion-save" class="btn small">บันทึก token</button></div>

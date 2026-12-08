@@ -1,9 +1,22 @@
 // Camera + local MediaPipe face/hand detection for the HUD overlay.
 // Detection results never leave this page; only an explicit snapshot is sent.
 
-const api = window.jarvis;
-const TASKS = new URL('../node_modules/@mediapipe/tasks-vision/', import.meta.url).href;
-const FRAME_MS = 66; // ≈ 15 fps
+const api = globalThis.window?.jarvis;
+const FRAME_MS = 33; // up to 30 detections/s; a slower machine just skips frames
+const DETECT_WIDTH = 640; // detection runs on a small copy; the preview stays full size
+
+/** Size of the copy sent to detection: never larger than the video, same shape. */
+export function detectSize(width, height, max = DETECT_WIDTH) {
+  const s = Math.min(1, max / Math.max(1, width));
+  return { width: Math.max(1, Math.round(width * s)), height: Math.max(1, Math.round(height * s)) };
+}
+
+/** Face boxes are in pixels of the small copy; map them back to the full frame. */
+export function scaleFaces(faces, sx, sy) {
+  return faces.filter((f) => f.boundingBox).map(({ boundingBox: b }) => ({
+    boundingBox: { originX: b.originX * sx, originY: b.originY * sy, width: b.width * sx, height: b.height * sy },
+  }));
+}
 
 export class Vision {
   constructor({ video, overlay, onError, onStatus }) {
@@ -12,8 +25,9 @@ export class Vision {
     this.onError = onError || (() => {});
     this.onStatus = onStatus || (() => {});
     this.stream = null;
-    this.face = null;
-    this.hands = null;
+    this.worker = null;
+    this.ready = false;
+    this.busy = false; // one frame in detection at a time, so work never piles up
     this.overlayOn = true;
     this.lastRun = 0;
     this.result = { faces: [], hands: [] };
@@ -76,7 +90,7 @@ export class Vision {
   }
 
   async initDetectors() {
-    if (this.face || this.loading) return;
+    if (this.worker || this.loading) return;
     this.loading = true;
     try {
       const st = await api.invoke('vision:status');
@@ -84,55 +98,89 @@ export class Vision {
         this.onStatus('ยังไม่มีโมเดล MediaPipe — ดาวน์โหลดได้ใน Settings › กล้อง');
         return;
       }
-      const { FilesetResolver, FaceDetector, HandLandmarker } = await import(TASKS + 'vision_bundle.mjs');
-      const fileset = await FilesetResolver.forVisionTasks(TASKS + 'wasm');
-      const faceBuf = new Uint8Array(await api.invoke('vision:model', 'face'));
-      const handBuf = new Uint8Array(await api.invoke('vision:model', 'hand'));
-      const mk = async (Cls, buf, extra) => {
-        try {
-          return await Cls.createFromOptions(fileset, { baseOptions: { modelAssetBuffer: buf, delegate: 'GPU' }, runningMode: 'VIDEO', ...extra });
-        } catch {
-          return Cls.createFromOptions(fileset, { baseOptions: { modelAssetBuffer: buf, delegate: 'CPU' }, runningMode: 'VIDEO', ...extra });
-        }
-      };
-      this.face = await mk(FaceDetector, faceBuf, {});
-      this.hands = await mk(HandLandmarker, handBuf, { numHands: 2 });
-      this.onStatus('MediaPipe พร้อม (ประมวลผลในเครื่อง)');
+      const face = new Uint8Array(await api.invoke('vision:model', 'face'));
+      const hand = new Uint8Array(await api.invoke('vision:model', 'hand'));
+      const worker = new Worker(new URL('./vision-worker.js', import.meta.url), { type: 'module', name: 'vision' });
+      worker.onmessage = ({ data }) => this._onWorker(data);
+      worker.onerror = (e) => this._fail(e.message);
+      this.worker = worker;
+      worker.postMessage({ type: 'init', face, hand });
     } catch (err) {
-      this.onError('VISION_INIT', err.message);
+      this._fail(err.message);
     } finally {
       this.loading = false;
     }
   }
 
+  _onWorker(msg) {
+    if (msg.type === 'ready') {
+      this.ready = true;
+      this.onStatus(`MediaPipe พร้อม (ประมวลผลในเครื่อง · ${msg.delegate})`);
+    } else if (msg.type === 'error') {
+      this._fail(msg.message);
+    } else if (msg.type === 'result') {
+      this.busy = false;
+      if (!this.stream || !this.overlayOn) return;
+      const sx = this.overlay.width / msg.width;
+      const sy = this.overlay.height / msg.height;
+      this.result = { faces: scaleFaces(msg.faces, sx, sy), hands: msg.hands };
+      this._draw();
+    }
+  }
+
+  /** Drop the worker so the next camera start tries again. */
+  _fail(message) {
+    if (this.worker) this.worker.terminate();
+    this.worker = null;
+    this.ready = false;
+    this.busy = false;
+    this.onError('VISION_INIT', message || 'vision worker failed');
+  }
+
   _loop(ts) {
     if (!this.stream) return;
     this.raf = requestAnimationFrame(this._loop);
-    if (ts - this.lastRun < FRAME_MS || this.video.readyState < 2) return;
-    this.lastRun = ts;
+    // 4 ms of slack: screen refresh ticks land slightly early and would halve the rate
+    if (ts - this.lastRun < FRAME_MS - 4 || this.video.readyState < 2) return;
     const v = this.video;
     if (this.overlay.width !== v.videoWidth) {
       this.overlay.width = v.videoWidth;
       this.overlay.height = v.videoHeight;
     }
-    if (this.overlayOn && this.face && this.hands) {
-      try {
-        const f = this.face.detectForVideo(v, ts);
-        const h = this.hands.detectForVideo(v, ts);
-        this.result = { faces: f.detections || [], hands: h.landmarks || [] };
-      } catch { /* skip frame */ }
-    } else {
-      this.result = { faces: [], hands: [] };
+    if (!this.overlayOn) {
+      if (this.result.faces.length || this.result.hands.length) {
+        this.result = { faces: [], hands: [] };
+        this._draw();
+      }
+      return;
     }
-    this._draw();
+    if (!this.ready || this.busy || v.currentTime === this.lastFrame) return;
+    this.lastRun = ts;
+    this.lastFrame = v.currentTime;
+    this._send(ts);
+  }
+
+  async _send(ts) {
+    this.busy = true;
+    const v = this.video;
+    try {
+      const size = detectSize(v.videoWidth, v.videoHeight);
+      const bitmap = await createImageBitmap(v, { resizeWidth: size.width, resizeHeight: size.height, resizeQuality: 'low' });
+      if (!this.worker || !this.stream) {
+        bitmap.close();
+        this.busy = false;
+        return;
+      }
+      this.worker.postMessage({ type: 'detect', bitmap, ts }, [bitmap]);
+    } catch {
+      this.busy = false; // skip frame
+    }
   }
 
   _brackets(ctx, x, y, w, h, color, label) {
     const k = Math.min(w, h) * 0.22;
     ctx.strokeStyle = color;
     ctx.lineWidth = 3;
-    ctx.shadowBlur = 12;
-    ctx.shadowColor = color;
     ctx.beginPath();
     for (const [px, py, dx, dy] of [[x, y, 1, 1], [x + w, y, -1, 1], [x, y + h, 1, -1], [x + w, y + h, -1, -1]]) {
       ctx.moveTo(px + dx * k, py);
@@ -163,7 +211,6 @@ export class Vision {
     for (const lm of this.result.hands) {
       let x0 = 1, y0 = 1, x1 = 0, y1 = 0;
       ctx.fillStyle = '#4dffa6';
-      ctx.shadowBlur = 6;
       for (const p of lm) {
         x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y);
         ctx.beginPath();
