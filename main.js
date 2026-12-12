@@ -227,6 +227,8 @@ const hf = { on: false };
 // launch flag from the user starts the camera; the renderer still needs the same
 // permission prompt as the CAM button.
 let cameraAutoStart = process.argv.includes('--camera-on');
+// --boot comes from scripts/boot/boot-shell.vbs: recap the last chat once, not on reload
+let bootLaunch = process.argv.includes('--boot');
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();
@@ -430,6 +432,7 @@ function registerIpc() {
     defaults: settingDefaults(),
     platform: process.platform,
     version: app.getVersion(),
+    bootLaunch: bootLaunch && !(bootLaunch = false),
   }));
 
   handle('window:control', (p) => {

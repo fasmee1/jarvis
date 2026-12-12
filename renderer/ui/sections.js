@@ -1,14 +1,15 @@
 // Hamburger menu + full-screen sections (one visible at a time) + window controls.
 // TALK and PROJECTS are not sections: they are popups on the HUD (ui/conversation.js,
-// ui/projects.js), opened through onTalk / onProjects.
+// ui/projects.js), opened through onTalk / onProjects. CAMERA toggles the camera (onCamera).
 
 const api = window.jarvis;
 const $ = (id) => document.getElementById(id);
 const VIEWS = { maker: 'view-maker', activity: 'view-activity', diagnostics: 'view-diagnostics', settings: 'settings', video: 'view-video' };
-const ORDER = ['talk', 'maker', 'activity', 'diagnostics', 'projects', 'settings', 'video'];
+const ORDER = ['talk', 'maker', 'activity', 'diagnostics', 'projects', 'settings', 'video', 'camera'];
 
 export class Sections {
-  constructor({ onChange, beforeShow, onTalk, onProjects }) {
+  constructor({ onChange, beforeShow, onTalk, onProjects, onCamera }) {
+    this.onCamera = onCamera || (() => {});
     this.onChange = onChange || (() => {});
     this.beforeShow = beforeShow || (() => {});
     this.onTalk = onTalk || (() => {});
@@ -58,7 +59,7 @@ export class Sections {
       this.home();
       return;
     }
-    if (!this.menu.hidden && /^[1-7]$/.test(e.key)) {
+    if (!this.menu.hidden && /^[1-8]$/.test(e.key)) {
       e.preventDefault(); // "1" must not end up typed in the conversation input
       this.show(ORDER[Number(e.key) - 1]);
     }
@@ -104,6 +105,12 @@ export class Sections {
       // the conversation lives on the HUD: back home, then the popup opens
       this.home();
       this.onTalk();
+      return;
+    }
+    if (name === 'camera') {
+      // not a page: the camera turns on / off on the HUD (its card shows the picture)
+      this.home();
+      this.onCamera();
       return;
     }
     if (name === 'projects') {

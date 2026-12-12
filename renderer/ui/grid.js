@@ -63,21 +63,21 @@ export class Grid {
     const [cx, cy] = this._p(CORE.x, CORE.y);
     const reach = Math.hypot(w, h) / 2;
 
-    // ---- base: #020711 with a blue light behind the core and a faint haze low-left ----
-    ctx.fillStyle = '#020711';
+    // ---- base: #02080B with a blue light behind the core and a faint haze low-left ----
+    ctx.fillStyle = '#02080B';
     ctx.fillRect(0, 0, w, h);
     // the light sits behind the rings; the centre stays dark (the core is hollow)
     let g = ctx.createRadialGradient(cx, cy, 0, cx, cy, 860 * k);
-    g.addColorStop(0, 'rgba(2, 7, 17, 0.9)');
-    g.addColorStop(0.16, 'rgba(6, 19, 41, 0.55)');
-    g.addColorStop(0.32, 'rgba(8, 60, 140, 0.16)');
-    g.addColorStop(0.55, 'rgba(6, 19, 41, 0.45)');
-    g.addColorStop(1, 'rgba(6, 19, 41, 0)');
+    g.addColorStop(0, 'rgba(2, 8, 11, 0.9)');
+    g.addColorStop(0.16, 'rgba(6, 21, 27, 0.55)');
+    g.addColorStop(0.32, 'rgba(8, 60, 66, 0.16)');
+    g.addColorStop(0.55, 'rgba(6, 21, 27, 0.45)');
+    g.addColorStop(1, 'rgba(6, 21, 27, 0)');
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, w, h);
     g = ctx.createRadialGradient(w * 0.08, h * 1.02, 0, w * 0.08, h * 1.02, 700 * k);
-    g.addColorStop(0, 'rgba(8, 80, 200, 0.12)');
-    g.addColorStop(1, 'rgba(8, 80, 200, 0)');
+    g.addColorStop(0, 'rgba(8, 90, 96, 0.12)');
+    g.addColorStop(1, 'rgba(8, 90, 96, 0)');
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, w, h);
 
@@ -92,11 +92,11 @@ export class Grid {
     const iStart = Math.floor(-x0 / step) - 1;
     const jStart = Math.floor(-y0 / step) - 1;
     for (let i = iStart; x0 + i * step < w; i++) {
-      gc.fillStyle = i % MAJOR === 0 ? 'rgba(32, 184, 255, 0.07)' : 'rgba(32, 184, 255, 0.035)';
+      gc.fillStyle = i % MAJOR === 0 ? 'rgba(85, 233, 232, 0.07)' : 'rgba(85, 233, 232, 0.035)';
       gc.fillRect(Math.round(x0 + i * step), 0, line, h);
     }
     for (let j = jStart; y0 + j * step < h; j++) {
-      gc.fillStyle = j % MAJOR === 0 ? 'rgba(32, 184, 255, 0.07)' : 'rgba(32, 184, 255, 0.035)';
+      gc.fillStyle = j % MAJOR === 0 ? 'rgba(85, 233, 232, 0.07)' : 'rgba(85, 233, 232, 0.035)';
       gc.fillRect(0, Math.round(y0 + j * step), w, line);
     }
     gc.globalCompositeOperation = 'destination-in';
@@ -115,16 +115,16 @@ export class Grid {
       const c = horizontal ? cx : cy;
       const lg = horizontal ? ctx.createLinearGradient(0, 0, w, 0) : ctx.createLinearGradient(0, 0, 0, h);
       const at = c / len;
-      lg.addColorStop(0, 'rgba(32, 184, 255, 0)');
-      lg.addColorStop(Math.max(0, at - 0.3), 'rgba(32, 184, 255, 0.08)');
-      lg.addColorStop(at, 'rgba(32, 184, 255, 0.02)');
-      lg.addColorStop(Math.min(1, at + 0.3), 'rgba(32, 184, 255, 0.08)');
-      lg.addColorStop(1, 'rgba(32, 184, 255, 0)');
+      lg.addColorStop(0, 'rgba(85, 233, 232, 0)');
+      lg.addColorStop(Math.max(0, at - 0.3), 'rgba(85, 233, 232, 0.08)');
+      lg.addColorStop(at, 'rgba(85, 233, 232, 0.02)');
+      lg.addColorStop(Math.min(1, at + 0.3), 'rgba(85, 233, 232, 0.08)');
+      lg.addColorStop(1, 'rgba(85, 233, 232, 0)');
       ctx.fillStyle = lg;
       if (horizontal) ctx.fillRect(0, Math.round(cy), w, line);
       else ctx.fillRect(Math.round(cx), 0, line, h);
       // ticks every 2 grid cells, outside the core only
-      ctx.fillStyle = 'rgba(112, 223, 255, 0.16)';
+      ctx.fillStyle = 'rgba(164, 255, 255, 0.16)';
       const tick = 2 * step;
       for (let d = Math.ceil((CORE.rOuter * 1.25 * k) / tick) * tick; d < len; d += tick) {
         for (const sgn of [-1, 1]) {
@@ -144,16 +144,16 @@ export class Grid {
     ctx.save();
     ctx.translate(cx, cy);
     ctx.lineWidth = line;
-    ctx.strokeStyle = 'rgba(32, 184, 255, 0.05)';
+    ctx.strokeStyle = 'rgba(85, 233, 232, 0.05)';
     ctx.beginPath();
     ctx.ellipse(0, 0, 560 * k, 205 * k, -0.2, 0, Math.PI * 2);
     ctx.stroke();
-    ctx.strokeStyle = 'rgba(32, 184, 255, 0.035)';
+    ctx.strokeStyle = 'rgba(85, 233, 232, 0.035)';
     ctx.beginPath();
     ctx.ellipse(0, 0, 640 * k, 300 * k, 0.32, 0, Math.PI * 2);
     ctx.stroke();
     ctx.setLineDash([2 * k, 10 * k]);
-    ctx.strokeStyle = 'rgba(112, 223, 255, 0.08)';
+    ctx.strokeStyle = 'rgba(164, 255, 255, 0.08)';
     ctx.beginPath();
     ctx.arc(0, 0, 470 * k, 0, Math.PI * 2);
     ctx.stroke();
@@ -170,7 +170,7 @@ export class Grid {
       const warm = r() < 0.05;
       const a = 0.12 + r() * 0.4;
       const s = (0.6 + r() * 1.1) * this.dpr;
-      ctx.fillStyle = warm ? `rgba(255, 155, 69, ${a})` : `rgba(112, 223, 255, ${a})`;
+      ctx.fillStyle = warm ? `rgba(255, 72, 88, ${a})` : `rgba(164, 255, 255, ${a})`;
       ctx.beginPath();
       ctx.arc(x, y, s, 0, Math.PI * 2);
       ctx.fill();
@@ -178,8 +178,8 @@ export class Grid {
 
     // ---- vignette ----
     g = ctx.createRadialGradient(cx, cy, reach * 0.45, cx, cy, reach * 1.05);
-    g.addColorStop(0, 'rgba(1, 4, 10, 0)');
-    g.addColorStop(1, 'rgba(1, 4, 10, 0.7)');
+    g.addColorStop(0, 'rgba(1, 5, 7, 0)');
+    g.addColorStop(1, 'rgba(1, 5, 7, 0.7)');
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, w, h);
   }

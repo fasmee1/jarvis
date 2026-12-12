@@ -35,7 +35,7 @@ const MAX_TABS = 6;
 const DIM = ['#grid-bg', '.corner-brk', '#caption-tr', '.caption-bl'];
 
 const WIDE_KEY = 'jarvis.viewerWide'; // "expanded" popups (all surfaces), remembered between launches
-const WIDE_PAD = 8; // window px margin around an expanded popup
+const WIDE_PAD = 0; // window px margin around an expanded popup (0 = full bleed, no border)
 const WIDE_ICON = { on: 'M4 14h6v6 M20 10h-6V4 M14 10l7-7 M3 21l7-7', off: 'M15 3h6v6 M9 21H3v-6 M21 3l-7 7 M3 21l7-7' };
 
 // Lucide-style 24px icons for the viewer (strokes only)

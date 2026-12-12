@@ -1,0 +1,425 @@
+import { Group,
+  Object3D, MathUtils, NoToneMapping, PerspectiveCamera, Scene, SRGBColorSpace, Vector2, WebGLRenderer } from 'three';
+import { FRAME } from '../core/coords';
+import { shared } from '../core/sharedUniforms';
+import { AnimationManager, type FrameContext } from '../systems/AnimationManager';
+import type { AudioSource } from '../systems/AudioSource';
+import type { JarvisStateManager } from '../systems/JarvisStateManager';
+import { CentralCore } from '../components/CentralCore';
+import { MechanicalRings } from '../components/MechanicalRings';
+import { EnergyRing } from '../components/EnergyRing';
+import { CircuitNetwork } from '../components/CircuitNetwork';
+import { SignalParticles } from '../components/SignalParticles';
+import { createBoardIndicators } from '../components/DigitalIndicators';
+import { AtmosphereParticles } from '../components/AtmosphereParticles';
+import { ScanningSystem } from '../components/ScanningSystem';
+import { OrbitMarkers } from '../components/OrbitMarkers';
+import { INTRO_DURATION, IntroSequence, type IntroPhase } from '../systems/IntroSequence';
+import { IntroSound } from '../systems/IntroSound';
+import { HolographicLighting, QUALITY_LEVELS } from '../components/HolographicLighting';
+
+const CAMERA_DISTANCE = 40;
+/**
+ * Radius (world units) of everything that belongs to the orb: rings plus the four orbit markers
+ * (OrbitMarkers: 2.6 × (1 + breath swing) and the marker's own length). Fitting this radius keeps
+ * all four markers inside the badge and the Floating Orb.
+ */
+const ORB_R = 3.25;
+/** Reactor scale at which the orb has fully become the small badge (the app's MINI). */
+const ORB_MINI = 0.35;
+/** Half the view (world units) in orb-only mode: the orb plus a little air. */
+const ORB_FIT = ORB_R * 1.04;
+/** The mirror canvas is sharp up to this reactor scale (badges are 0.35 and 0.2). */
+const MIRROR_S = 0.4;
+
+/** Where the app's reactor is: centre in window px, its scale (1 = home) and its visible radius in px. */
+export interface OrbPlacement {
+  cx: number;
+  cy: number;
+  s: number;
+  r: number;
+  /** Half the side (px) of the square copied into the mirror canvas; default r × 1.2. */
+  half?: number;
+}
+
+export interface EngineOptions {
+  /** Hold the boot intro at its first frame until startIntro(). */
+  intro?: boolean;
+  /** Starting index into QUALITY_LEVELS (0 = ultra). */
+  quality?: number;
+  reduced?: boolean;
+  /** Only the orb (core + rings), camera fitted to it: the desktop Floating Orb. */
+  orbOnly?: boolean;
+}
+
+/**
+ * Owns the renderer, scene, camera and every subsystem. React only mounts and
+ * unmounts it — per-frame work never touches React state.
+ */
+export class JarvisEngine {
+  readonly renderer: WebGLRenderer;
+  readonly scene = new Scene();
+  readonly camera: PerspectiveCamera;
+  readonly anim = new AnimationManager();
+  private lighting: HolographicLighting;
+  private disposers: (() => void)[] = [];
+  private mouse = new Vector2();
+  private mouseSmooth = new Vector2();
+  private quality = 0;
+  private breathPhase = 0;
+  readonly intro: IntroSequence;
+  private introSound: IntroSound | null = null;
+  private perfTimer = 0;
+  private width = 1;
+  private height = 1;
+  private ro: ResizeObserver;
+  /** Read-only stats for the overlay / debugging. */
+  stats = { fps: 60, quality: QUALITY_LEVELS[0].name };
+
+  private reduced: boolean;
+  private orbOnly: boolean;
+  private paused = false;
+  private renderFrame = () => {
+    // the badge copy gets its own pass with only the orb; the full frame is drawn over it right after
+    if (this.mirror && this.orbPlace) {
+      this.renderOrbAlone();
+      this.copyMirror();
+    }
+    this.lighting.render();
+  };
+
+  /** Everything around the orb (board, dust, haze backdrop). */
+  private scenery: Object3D[] = [];
+
+  private renderOrbAlone() {
+    const was = this.scenery.map((o) => o.visible);
+    for (const o of this.scenery) o.visible = false;
+    this.renderer.setClearColor(0x000000, 1);
+    // drawn at the home size in the centre (copyMirror shrinks it), so it looks like the home orb
+    const pos = this.orb.position.clone();
+    const scale = this.orb.scale.x;
+    this.orb.position.set(0, 0, 0);
+    this.orb.scale.setScalar(1);
+    this.lighting.render();
+    this.orb.position.copy(pos);
+    this.orb.scale.setScalar(scale);
+    this.renderer.setClearColor(0x02080b, 1);
+    this.scenery.forEach((o, i) => { o.visible = was[i]; });
+  }
+  private orb = new Group();
+  private orbPlace: OrbPlacement | null = null;
+  private visibleH = FRAME.h;
+
+  constructor(
+    container: HTMLElement,
+    private state: JarvisStateManager,
+    private audio: AudioSource,
+    opts: EngineOptions = {},
+  ) {
+    this.reduced = !!opts.reduced;
+    this.orbOnly = !!opts.orbOnly;
+    this.quality = Math.max(0, Math.min(QUALITY_LEVELS.length - 1, opts.quality ?? 1));
+    this.renderer = new WebGLRenderer({ antialias: false, alpha: false, powerPreference: 'high-performance' });
+    this.renderer.outputColorSpace = SRGBColorSpace;
+    this.renderer.toneMapping = NoToneMapping;
+    this.renderer.setClearColor(0x02080b, 1);
+    this.renderer.domElement.className = 'jarvis-canvas';
+    this.renderer.domElement.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault();
+      this.onLost?.();
+    });
+    container.appendChild(this.renderer.domElement);
+    this.stats.quality = QUALITY_LEVELS[this.quality].name;
+
+    this.camera = new PerspectiveCamera(15, 1, 1, 200);
+    this.camera.position.set(0, 0, CAMERA_DISTANCE);
+
+    // ── build the holographic system ──
+    const circuits = new CircuitNetwork();
+    const indicators = createBoardIndicators();
+    const signals = new SignalParticles(circuits.signalPaths);
+    const rings = new MechanicalRings();
+    const energy = new EnergyRing();
+    const core = new CentralCore();
+    const scanning = new ScanningSystem();
+    const particles = new AtmosphereParticles();
+    const orbit = new OrbitMarkers();
+    rings.linkMarkers(() => orbit.angle);
+    this.lighting = new HolographicLighting(this.renderer, this.scene, this.camera);
+
+    // the orb (core + rings) is one group so it can follow the app's reactor (popups: bottom-left badge)
+    this.orb.add(rings.group, energy.group, scanning.group, core.group, orbit.group);
+    this.scene.add(circuits.group, indicators.mesh, signals.group, this.orb, particles.points);
+    this.anim.add(circuits, indicators, signals, orbit, rings, energy, scanning, core, particles, this.lighting);
+    this.scenery = [circuits.group, indicators.mesh, signals.group, particles.points, this.lighting.backdrop];
+    if (this.orbOnly) {
+      for (const o of this.scenery) o.visible = false;
+      this.renderer.setClearColor(0x000000, 1); // black drops out through the page's alpha filter
+    }
+
+    // ── boot intro: with opts.intro the timeline waits at its first (dark) frame
+    //    until startIntro(); without it the live interface shows at once ──
+    const play = !!opts.intro && !this.reduced;
+    this.intro = new IntroSequence(
+      { scene: this.scene, camera: this.camera, cameraDistance: CAMERA_DISTANCE, circuits, board: indicators, signals, rings, energy, core, scanning, orbit, particles, lighting: this.lighting },
+      { play, seek: play ? 0 : null, reducedMotion: false, clock: null },
+    );
+    this.intro.onPhase = (phase: IntroPhase) => {
+      if (phase === 'done' && this.introSound) this.introSound.fadeOut(this.intro.t >= INTRO_DURATION - 0.1 ? 1.6 : 0.35);
+      this.onIntroPhase?.(phase);
+    };
+    // runs last so it can shape what every component produced this frame
+    this.anim.add(this.intro);
+    this.disposers.push(
+      () => this.introSound?.dispose(),
+      () => circuits.dispose(),
+      () => indicators.dispose(),
+      () => signals.dispose(),
+      () => rings.dispose(),
+      () => energy.dispose(),
+      () => scanning.dispose(),
+      () => core.dispose(),
+      () => particles.dispose(),
+      () => orbit.dispose(),
+      () => this.lighting.dispose(),
+    );
+
+    // ── sizing ──
+    const rect = container.getBoundingClientRect();
+    this.width = Math.max(1, rect.width);
+    this.height = Math.max(1, rect.height);
+    this.lighting.build(QUALITY_LEVELS[this.quality], this.width, this.height, this.pixelRatio());
+    this.applySize();
+    this.ro = new ResizeObserver(() => {
+      const r = container.getBoundingClientRect();
+      this.width = Math.max(1, r.width);
+      this.height = Math.max(1, r.height);
+      this.applySize();
+    });
+    this.ro.observe(container);
+
+    window.addEventListener('pointermove', this.onPointer, { passive: true });
+
+    // ── loop ──
+    this.anim.onFrame = this.onFrame;
+    this.anim.start(this.frameContext, this.renderFrame);
+  }
+
+  private pixelRatio() {
+    return Math.min(window.devicePixelRatio || 1, QUALITY_LEVELS[this.quality].maxPixelRatio);
+  }
+
+  /**
+   * Fit the reference composition to the viewport ("cover"): the core always
+   * stays centred and circular; on narrow screens the sides are cropped, on
+   * ultra-wide screens the top/bottom are cropped.
+   */
+  private applySize() {
+    const pr = this.pixelRatio();
+    this.renderer.setPixelRatio(pr);
+    this.renderer.setSize(this.width, this.height, false);
+    this.lighting.resize(this.width, this.height, pr);
+
+    const aspect = this.width / this.height;
+    const refAspect = FRAME.w / FRAME.h;
+    let visibleH = aspect >= refAspect ? FRAME.w / aspect : FRAME.h;
+    // portrait: keep the whole core + calibration rings in view
+    visibleH = Math.max(visibleH, 6.6 / aspect);
+    visibleH = Math.min(visibleH, FRAME.h * 1.6);
+    if (this.orbOnly) visibleH = (2 * ORB_FIT) / Math.min(1, aspect); // the whole orb fills the smaller side
+    this.visibleH = visibleH;
+    this.applyOrb();
+    this.camera.aspect = aspect;
+    this.camera.fov = MathUtils.radToDeg(2 * Math.atan(visibleH / 2 / CAMERA_DISTANCE));
+    this.camera.updateProjectionMatrix();
+
+    const bufferH = this.height * pr;
+    shared.uWorldPerPx.value = visibleH / bufferH;
+    shared.uProjScale.value = bufferH / (2 * Math.tan(MathUtils.degToRad(this.camera.fov) / 2));
+  }
+
+  onIntroPhase: ((p: IntroPhase) => void) | null = null;
+  /** The WebGL context was lost (the owner disposes and may rebuild). */
+  onLost: (() => void) | null = null;
+
+  /** Run the held boot intro (≈7 s). With sound, the picture follows the audio clock. */
+  startIntro({ sound = true, volume = 1 }: { sound?: boolean; volume?: number } = {}) {
+    if (this.intro.done) return;
+    const s = sound && typeof AudioContext !== 'undefined' ? new IntroSound() : null;
+    if (s) s.setVolume(volume);
+    this.introSound = s;
+    this.intro.release(s ? () => s.now() : null);
+    if (!s) return;
+    // sound joins in sync (from the current point) as soon as audio is allowed
+    const join = () => {
+      if (s.running && !this.intro.done) s.start(this.intro.cues, this.intro.t);
+    };
+    if (s.running) join();
+    else {
+      s.ctx.addEventListener('statechange', join, { once: true });
+      void s.unlock().catch(() => {});
+    }
+  }
+
+  /** Stop / restart the animation loop (e.g. the Floating Orb is hidden or faded). */
+  setPaused(on: boolean) {
+    if (!!on === this.paused) return;
+    this.paused = !!on;
+    if (on) this.anim.stop();
+    else this.anim.start(this.frameContext, this.renderFrame);
+  }
+
+  /** Follow the app's reactor; null = the design's own centre and size. */
+  setOrbPlacement(p: OrbPlacement | null) {
+    this.orbPlace = p;
+    this.applyOrb();
+  }
+
+  private mirror: HTMLCanvasElement | null = null;
+  private mirrorMask: { size: number; grad: CanvasGradient } | null = null;
+  private mirrorCtx: CanvasRenderingContext2D | null = null;
+
+  /**
+   * A 2D canvas that receives the orb's square every frame while it is placed (popups):
+   * the page shows it above the popup, so the orb stays on top. null = off.
+   */
+  setMirror(c: HTMLCanvasElement | null) {
+    this.mirror = c;
+    this.mirrorMask = null;
+    this.mirrorCtx = null;
+  }
+
+  // the WebGL buffer is only readable in the same task as the render: copy right after it.
+  // The mirror's buffer has ONE size (the orb's box at scale MIRROR_S, in buffer px), so moving or
+  // scaling the reactor never reallocates the canvas or rebuilds the mask: CSS scales it with the orb.
+  private copyMirror() {
+    const c = this.mirror;
+    const p = this.orbPlace;
+    if (!c || !p || p.s <= 0) return;
+    const src = this.renderer.domElement;
+    const k = src.width / this.width; // buffer px per CSS px
+    const half = (p.half ?? p.r * 1.2) * k; // source square, buffer px
+    const size = Math.max(2, Math.round(((half * 2) / p.s) * MIRROR_S)); // constant while the window size is
+    if (c.width !== size || c.height !== size) {
+      c.width = size;
+      c.height = size;
+      this.mirrorMask = null;
+      this.mirrorCtx = null;
+    }
+    const ctx = this.mirrorCtx ?? (this.mirrorCtx = c.getContext('2d'));
+    if (!ctx) return;
+    if (!this.mirrorMask) {
+      // opaque orb, soft edge just outside its visible radius
+      const r0 = (p.r * k / half) * (size / 2);
+      const g = ctx.createRadialGradient(size / 2, size / 2, r0, size / 2, size / 2, size / 2);
+      g.addColorStop(0, 'rgba(0,0,0,1)');
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      this.mirrorMask = { size, grad: g };
+    }
+    ctx.globalCompositeOperation = 'copy';
+    ctx.imageSmoothingQuality = 'high';
+    const from = half * ((ORB_R * this.height) / this.visibleH / p.r); // the same square around the home-size orb
+    ctx.drawImage(src, src.width / 2 - from, src.height / 2 - from, from * 2, from * 2, 0, 0, size, size);
+    ctx.globalCompositeOperation = 'destination-in';
+    ctx.fillStyle = this.mirrorMask.grad;
+    ctx.fillRect(0, 0, size, size);
+    ctx.globalCompositeOperation = 'source-over';
+  }
+
+  private applyOrb() {
+    const p = this.orbPlace;
+    if (!p || (p.s >= 0.999 && Math.abs(p.cx - this.width / 2) < 0.5 && Math.abs(p.cy - this.height / 2) < 0.5)) {
+      this.orb.position.set(0, 0, 0);
+      this.orb.scale.setScalar(1);
+      return;
+    }
+    const wpp = this.visibleH / this.height; // world units per CSS px at z = 0
+    this.orb.position.set((p.cx - this.width / 2) * wpp, -(p.cy - this.height / 2) * wpp, 0);
+    // blend from the design's own size (s = 1) to exactly the badge circle (s ≤ ORB_MINI)
+    const f = Math.min(1, Math.max(0, (1 - p.s) / (1 - ORB_MINI)));
+    const badge = (p.r * wpp) / ORB_R;
+    this.orb.scale.setScalar(1 + (badge - 1) * f);
+  }
+
+  /** Jump straight to the live interface. */
+  skipIntro() {
+    this.intro.skip();
+  }
+
+  get introDone() {
+    return this.intro.done;
+  }
+
+  setQuality(index: number) {
+    const q = Math.max(0, Math.min(QUALITY_LEVELS.length - 1, index));
+    if (q === this.quality) return;
+    this.quality = q;
+    this.stats.quality = QUALITY_LEVELS[q].name;
+    this.lighting.build(QUALITY_LEVELS[q], this.width, this.height, this.pixelRatio());
+    this.applySize();
+  }
+
+  /** Reduced motion: no camera drift or parallax (state changes still show). */
+  setReduced(on: boolean) {
+    this.reduced = !!on;
+  }
+
+  private onPointer = (e: PointerEvent) => {
+    this.mouse.set((e.clientX / window.innerWidth) * 2 - 1, -((e.clientY / window.innerHeight) * 2 - 1));
+  };
+
+  private frameContext = (dt: number, t: number): FrameContext => {
+    this.state.update(dt);
+    this.audio.update(dt, this.state.state);
+    const p = this.state.params;
+
+    shared.uTime.value = t;
+    shared.uFlowTime.value += dt * p.flow;
+    shared.uSignalTime.value += dt * p.signalSpeed;
+    shared.uDriftTime.value += dt * p.drift;
+    shared.uPulseTime.value += dt * p.pulseRate;
+    if (this.intro?.takeBreathReset()) this.breathPhase = 0; // first inhale when the system comes online
+    this.breathPhase += dt * p.breathRate;
+    // eased breath: lingers slightly at full inhale / exhale
+    const raw = Math.sin(this.breathPhase);
+    const breath = Math.sign(raw) * Math.pow(Math.abs(raw), 0.8) * p.breathDepth * (this.intro?.breathGain ?? 1);
+    shared.uAlert.value = p.alert;
+    shared.uActivity.value = p.activity;
+    shared.uAudio.value = this.audio.frame.level * p.audioReactivity;
+
+    // subtle camera parallax (mouse + slow breathing drift); circles stay round
+    const k = 1 - Math.exp(-dt * 2.5);
+    this.mouseSmooth.lerp(this.mouse, k);
+    const drift = this.reduced || this.orbOnly ? 0 : 1;
+    this.camera.position.x = (this.mouseSmooth.x * 0.9 + Math.sin(t * 0.13) * 0.12) * drift;
+    this.camera.position.y = (this.mouseSmooth.y * 0.5 + Math.cos(t * 0.11) * 0.08) * drift;
+    this.camera.lookAt(0, 0, 0);
+
+    return { dt, t, params: p, audio: this.audio.frame, breath };
+  };
+
+  /** Adaptive quality: step down when the frame rate stays low. */
+  private onFrame = (dt: number) => {
+    this.perfTimer += dt;
+    if (this.perfTimer < 2.5) return;
+    this.perfTimer = 0;
+    const fps = 1000 / this.anim.avgFrameMs;
+    this.stats.fps = Math.round(fps);
+    if (fps < 48 && this.quality < QUALITY_LEVELS.length - 1) {
+      this.quality++;
+      this.stats.quality = QUALITY_LEVELS[this.quality].name;
+      this.lighting.build(QUALITY_LEVELS[this.quality], this.width, this.height, this.pixelRatio());
+      this.applySize();
+      this.anim.avgFrameMs = 16.7;
+    }
+  };
+
+  dispose() {
+    this.anim.stop();
+    this.ro.disconnect();
+    window.removeEventListener('pointermove', this.onPointer);
+    this.disposers.forEach((d) => d());
+    this.renderer.dispose();
+    this.renderer.domElement.remove();
+  }
+}

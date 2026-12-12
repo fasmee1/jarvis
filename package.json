@@ -15,7 +15,8 @@
     "test": "node --test \"test/*.test.js\"",
     "build:holo-core": "node scripts/build-holo-core.js",
     "build:particle-core": "node scripts/build-particle-core.js",
-    "remote:pages": "node scripts/build-remote-pages.js"
+    "remote:pages": "node scripts/build-remote-pages.js",
+    "build:hud-design": "node scripts/build-hud-design.js"
   },
   "license": "UNLICENSED",
   "private": true,

@@ -1,4 +1,4 @@
-// Boot sequence: HUD plays ui/hud-boot.js, calm plays the ignition intro (ui/calm-intro.js).
+// Boot sequence: HUD plays ui/hud-boot.js, calm plays the holographic HUD boot (ui/design-intro.js).
 // Reduced motion / "first launch only" / no GSAP take a short fade instead.
 // Click / any key skips to the final state.
 //
@@ -6,7 +6,7 @@
 
 import { sfx, requireGestureForAudio } from '../sfx.js';
 import { playHudBoot } from './hud-boot.js';
-import { playCalmIntro } from './calm-intro.js';
+import { playDesignIntro } from './design-intro.js';
 import { getIntroMode } from './hud-intro.js';
 import { motionReduced } from './style-mode.js';
 import './ease.js';
@@ -148,7 +148,7 @@ function playBoot({ home }) {
       playHudBoot({ home, sfx, overlay, ready, greetIn, chimeOnly, countUp });
       return;
     }
-    // calm: the cinematic ignition intro on the real core / orbits (ui/calm-intro.js)
-    playCalmIntro({ home, sfx, overlay, ready, greetIn, chimeOnly });
+    // calm: the holographic HUD's own cinematic boot (ui/design-intro.js)
+    playDesignIntro({ home, sfx, overlay, ready, greetIn, chimeOnly });
   });
 }

@@ -50,6 +50,13 @@
   <div id="home" class="home">
     <canvas id="grid-bg" class="layer-fill"></canvas>
     <canvas id="grid-fx" class="layer-fill"></canvas>
+    <!-- calm style: the full-screen holographic HUD (vendor/hud-design.min.js via ui/home.js) -->
+    <div id="design-bg" class="layer-fill design-bg" aria-hidden="true"></div>
+    <div id="design-caption" class="design-caption" aria-live="polite">
+      <span class="dc-name">MEE&nbsp;JARVIS</span>
+      <span class="dc-status">SYSTEM ONLINE</span>
+      <span class="dc-checks"></span>
+    </div>
     <!-- ============ BENTO style: the home screen is the particle sphere only (ui/bento.js, ui/bento.css); pages and menu use bento tiles ============ -->
     <div id="bento" class="bento" hidden>
       <div class="bt-drag" aria-hidden="true"></div>
@@ -329,6 +336,7 @@
       <button class="menu-item" title="งานเบื้องหลัง · หลายโปรเจกต์" data-section="projects"><span class="mi-k">05</span><span class="mi-ic" aria-hidden="true"><svg viewBox="0 0 32 32"><use href="#i-folder"/></svg></span><span class="mi-t">PROJECTS</span><span class="mi-th">โปรเจกต์</span><kbd class="mi-kb">5</kbd></button>
       <button class="menu-item" title="ตั้งค่า" id="btn-settings" data-section="settings"><span class="mi-k">06</span><span class="mi-ic" aria-hidden="true"><svg viewBox="0 0 32 32"><use href="#i-gear"/></svg></span><span class="mi-t">SETTINGS</span><span class="mi-th">ตั้งค่า</span><kbd class="mi-kb">6</kbd></button>
       <button class="menu-item" title="ตัดต่อคลิปสั้น" data-section="video"><span class="mi-k">07</span><span class="mi-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14"/><path d="M10 9l5 3-5 3z"/></svg></span><span class="mi-t">EDIT</span><span class="mi-th">ตัดต่อคลิป</span><kbd class="mi-kb">7</kbd></button>
+      <button class="menu-item" id="menu-camera" title="เปิด / ปิดกล้อง · Ctrl+Shift+C" data-section="camera" aria-pressed="false"><span class="mi-k">08</span><span class="mi-ic" aria-hidden="true"><svg viewBox="0 0 32 32"><use href="#i-camera"/></svg></span><span class="mi-t">CAMERA</span><span class="mi-th">เปิดกล้อง</span><kbd class="mi-kb">8</kbd></button>
       <div class="menu-sep"></div>
       <div class="menu-snd">
         <span class="mono dim">SOUND</span>
@@ -1058,5 +1066,7 @@
   <div id="drop-overlay" class="drop-overlay" hidden>วางไฟล์หรือโฟลเดอร์ให้ JARVIS</div>
   <script src="ui/vendor/gsap.min.js"></script>
   <script type="module" src="app.js"></script>
+  <!-- alpha from brightness, so the HUD badge's near-black background drops out -->
+  <svg width="0" height="0" class="holo-key-defs" aria-hidden="true"><filter id="holo-key" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" result="key" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  1.8 2.6 1.4 0 -0.6"/><feComposite in="key" in2="SourceAlpha" operator="in"/></filter></svg>
 </body>
 </html>

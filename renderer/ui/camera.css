@@ -62,6 +62,28 @@
 .cv-media.no-mirror { transform: none; }
 .cv-media video, .cv-media #cam-overlay { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 
+/* ----- HUD frame over the feed (matches the cyan/red circuit home) ----- */
+.cv-hud { position: absolute; inset: 0; pointer-events: none; border: 1px solid rgba(85, 233, 232, 0.55); border-radius: inherit; box-shadow: inset 0 0 40px rgba(2, 14, 18, 0.55), inset 0 0 14px rgba(85, 233, 232, 0.35); }
+.cv-hud svg { position: absolute; overflow: visible; fill: none; }
+.cv-hud .cvh-c { stroke: #55E9E8; stroke-width: 3; filter: drop-shadow(0 0 5px #55E9E8); }
+.cv-hud .cvh-w { stroke: #E8FFFF; stroke-width: 5; filter: drop-shadow(0 0 5px #A4FFFF); }
+.cv-hud .cvh-t { stroke: rgba(85, 233, 232, 0.7); stroke-width: 1.5; stroke-dasharray: 14 5; }
+.cv-hud .cvh-red { stroke: #FF1028; stroke-width: 2; filter: drop-shadow(0 0 4px #FF1028); }
+.cv-hud .cvh-redf { fill: #FF1028; filter: drop-shadow(0 0 4px #FF1028); }
+.cv-hud .cvh-wf { fill: #E8FFFF; filter: drop-shadow(0 0 4px #A4FFFF); }
+.cvh-tl { left: 6px; top: 6px; }
+.cvh-tr { right: 6px; top: 6px; transform: scaleX(-1); }
+.cvh-bl { left: 6px; bottom: 6px; transform: scaleY(-1); }
+.cvh-br { right: 6px; bottom: 6px; transform: scale(-1); }
+.cv-hud .cvh-rail { top: calc(50% - 150px); }
+.cvh-rail.cvh-l { left: 8px; }
+.cvh-rail.cvh-r { right: 8px; transform: scaleX(-1); }
+.cvh-notch { left: calc(50% - 160px); }
+.cvh-notch.cvh-top { top: 4px; }
+.cvh-notch.cvh-bottom { bottom: 4px; transform: scaleY(-1); }
+/* the header already shows LIVE, so the floating tag would sit on top of it */
+body:has(.sv-body.cv-body:not([hidden])) .cam-indicator { display: none; }
+
 @media (prefers-reduced-motion: reduce) {
   .card-camera[data-cam="on"] .cam-dot, .cv-rec-dot { animation: none !important; }
 }

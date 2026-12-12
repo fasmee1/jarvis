@@ -297,3 +297,16 @@ body.viewer-mode.sv-wide-on :is(.hamburger, .proj-chip, .hud-sound-btn, .hf-btn,
 .mc-st.bad { color: #E5534B; }
 .mc-st.wait { color: #D29922; }
 .mc-bar { display: flex; align-items: center; gap: 10px; margin-top: 4px; }
+
+/* expanded popups are borderless: no outer frame, edge line or cut corners (header and close button stay) */
+body.sv-wide-on .sv-frame, body.sv-wide-on .cv .sv-frame, body.sv-wide-on .cv .cv-inner::before { display: none !important; }
+body.sv-wide-on .sv-fill, body.sv-wide-on .cv .sv-fill { clip-path: none !important; box-shadow: none !important; border: 0 !important; border-radius: 0 !important; }
+body.sv-wide-on .cv-feed { left: 0; right: 0; bottom: 0; border-radius: 0; }
+
+/* expanded camera: no top bar, the feed fills the window and the controls float on it */
+body.sv-wide-on .sv-inner:has(.cv-body:not([hidden])) .sv-bodies { top: 0; }
+body.sv-wide-on .sv-inner:has(.cv-body:not([hidden])) .sv-head { z-index: 2; top: 14px; height: 36px; padding: 0 30px 0 38px; border: 0; background: none; pointer-events: none; }
+body.sv-wide-on .sv-inner:has(.cv-body:not([hidden])) .sv-head > * { pointer-events: auto; }
+body.sv-wide-on .sv-inner:has(.cv-body:not([hidden])) :is(.sv-tico, .sv-title, .sv-meta) { display: none; }
+body.sv-wide-on .sv-inner:has(.cv-body:not([hidden])) :is(.sv-btn, .cv-extras) { background: rgba(2, 8, 11, 0.7); border-radius: 8px; color: #E8FFFF; }
+body.sv-wide-on .sv-inner:has(.cv-body:not([hidden])) .cv-extras { padding: 4px 10px; }

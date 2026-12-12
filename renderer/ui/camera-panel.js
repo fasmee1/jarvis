@@ -12,6 +12,17 @@ const NS = 'http://www.w3.org/2000/svg';
 const POWER = 'M12 2v10 M18.4 6.6a9 9 0 1 1-12.77.04';
 const SWITCH = 'M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8 M21 3v5h-5 M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16 M8 16H3v5';
 
+// camera frame pieces: one corner and one side rail, mirrored by CSS
+const CORNER = '<path class="cvh-c" d="M3 96V24L24 3h72"/><path class="cvh-w" d="M3 60V30"/><path class="cvh-w" d="M30 3h30"/>'
+  + '<path class="cvh-t" d="M13 74V29l16-16h45"/><path class="cvh-red" d="M22 118V92l12-12"/><rect class="cvh-redf" x="102" y="1" width="14" height="4"/>';
+const RAIL = '<path class="cvh-red" d="M2 0v80l22 22v96l-22 22v80M24 150h22"/><rect class="cvh-redf" x="46" y="146" width="8" height="8"/>'
+  + '<rect class="cvh-redf" x="0" y="76" width="6" height="6"/><rect class="cvh-redf" x="0" y="218" width="6" height="6"/><path class="cvh-t" d="M10 108v84"/>';
+const NOTCH = '<path class="cvh-c" d="M0 2h70l16 16h148l16-16h70"/><path class="cvh-t" d="M96 26h128"/><path class="cvh-wf" d="M152 5h16l-8 9z"/>';
+const piece = (cls, w, hgt, body) => `<svg class="${cls}" viewBox="0 0 ${w} ${hgt}" width="${w}" height="${hgt}">${body}</svg>`;
+const HUD_FRAME = ['tl', 'tr', 'bl', 'br'].map((p) => piece(`cvh-corner cvh-${p}`, 120, 120, CORNER)).join('')
+  + ['l', 'r'].map((p) => piece(`cvh-rail cvh-${p}`, 56, 300, RAIL)).join('')
+  + ['top', 'bottom'].map((p) => piece(`cvh-notch cvh-${p}`, 320, 30, NOTCH)).join('');
+
 const TEXT = {
   off: 'กล้องปิดอยู่',
   requesting: 'กำลังขออนุญาต…',
@@ -151,7 +162,11 @@ export class CameraPanel {
     const video = document.getElementById('cam');
     const overlay = document.getElementById('cam-overlay');
     media.append(video, overlay); // moved once, before the camera ever plays
-    feed.append(media);
+    // decorative HUD frame over the edges; static markup, never takes clicks
+    const frame = h('div', 'cv-hud');
+    frame.setAttribute('aria-hidden', 'true');
+    frame.innerHTML = HUD_FRAME;
+    feed.append(media, frame);
     this.v = { feed, media, time, res, sw, extras, video };
 
     sw.addEventListener('click', (e) => {

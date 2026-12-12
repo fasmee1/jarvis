@@ -119,58 +119,45 @@ function syncIco() {
   else svg.unpauseAnimations();
 }
 
-// ---------- calm style: the main window's WebGL holographic core ----------
-// Same module as the main window (ui/vendor/holo-core.min.js). Falls back to the glass orb without WebGL.
-const HOLO_STATE = { idle: 'STANDBY', listening: 'LISTENING', thinking: 'THINKING', speaking: 'SPEAKING', muted: 'WAKE', error: 'ERROR' };
+// ---------- calm style: the main window's holographic HUD, orb only ----------
+// Same module as the main window (ui/vendor/hud-design.min.js) without the circuit board, the camera
+// fitted to the core and rings. It runs its own animation loop; paused while hidden or faded.
+// Falls back to the glass orb without WebGL.
+const DESIGN_STATE = { idle: 'STANDBY', listening: 'LISTENING', thinking: 'THINKING', speaking: 'SPEAKING', muted: 'STANDBY', error: 'ERROR' };
 let holo = null;
 let holoLoading = false;
-let holoRaf = 0;
-let holoLast = 0;
 let orbSize = 88;
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 function holoRunning() { return !!holo && shown && !O.classList.contains('faded'); }
-function holoLoop(t) {
-  holoRaf = 0;
-  if (!holoRunning()) return;
-  const dt = Math.min(0.1, Math.max(0, (t - (holoLast || t)) / 1000));
-  holoLast = t;
-  holo.frame(t / 1000, dt, 1);
-  holoRaf = requestAnimationFrame(holoLoop);
-}
 function syncHolo() {
-  if (holo) holo.setState(HOLO_STATE[st.state] || 'STANDBY');
-  if (holoRunning() && !holoRaf) { holoLast = 0; holoRaf = requestAnimationFrame(holoLoop); }
+  if (!holo) return;
+  holo.setState(DESIGN_STATE[st.state] || 'STANDBY');
+  holo.setPaused(!holoRunning());
 }
 function holoOn() {
   if (holo || holoLoading) return;
   holoLoading = true;
-  import('../ui/vendor/holo-core.min.js').then(({ createHoloCore }) => {
+  import('../ui/vendor/hud-design.min.js').then(({ createDesignCore }) => {
     holoLoading = false;
     if (holo || document.documentElement.dataset.style !== 'calm') return;
     try {
-      holo = createHoloCore($('holo'), { quality: 'high', reduced: reducedMotion });
+      holo = createDesignCore($('holo'), { quality: 'high', reduced: reducedMotion, orbOnly: true });
     } catch (err) {
       console.warn('[orb] WebGL unavailable, keeping the glass orb:', err && err.message);
       return;
     }
     holo.onLost = holoOff;
-    holo.resize(orbSize / 720);
     O.classList.add('holo-on');
     syncHolo();
-  }).catch((err) => { holoLoading = false; console.warn('[orb] holo core failed to load:', err && err.message); });
+  }).catch((err) => { holoLoading = false; console.warn('[orb] holographic HUD failed to load:', err && err.message); });
 }
 function holoOff() {
   O.classList.remove('holo-on');
-  cancelAnimationFrame(holoRaf);
-  holoRaf = 0;
   if (!holo) return;
   const h = holo;
   holo = null;
   try { h.dispose(); } catch { /* already gone */ }
-  const c = $('holo');
-  const fresh = c.cloneNode(false); // a disposed context cannot be reopened on the same canvas
-  c.replaceWith(fresh);
 }
 function syncHoloStyle() {
   const style = document.documentElement.dataset.style;
@@ -355,7 +342,7 @@ function armHide() {
 function applyState() {
   const s = st.state;
   for (const k of ['idle', 'listening', 'thinking', 'speaking', 'muted', 'error']) O.classList.toggle(k, s === k);
-  if (s !== 'listening' && s !== 'speaking') { O.style.setProperty('--lv', '0'); if (pts) pts.setSignals({ level: 0 }); }
+  if (s !== 'listening' && s !== 'speaking') { O.style.setProperty('--lv', '0'); if (pts) pts.setSignals({ level: 0 }); if (holo) holo.setSignals({ level: 0 }); }
   O.classList.toggle('active', s !== 'idle' || !!mode);
   refreshFade();
   armHide();
@@ -409,7 +396,6 @@ orb.on('orb:level', (v) => {
 orb.on('orb:config', (c) => {
   document.documentElement.style.setProperty('--s', `${c.size}px`);
   orbSize = c.size;
-  if (holo) holo.resize(orbSize / 720);
   requestAnimationFrame(placePts); // after the CSS size applies
   autoFade = !!c.autoFade;
   refreshFade();
@@ -439,7 +425,7 @@ function refreshFade() {
   syncPts();
   if (!autoFade || !shown) return;
   if (st.state !== 'idle' || hover || mode || dragging) return;
-  later('fade', FADE_MS, () => { O.classList.add('faded'); syncIco(); });
+  later('fade', FADE_MS, () => { O.classList.add('faded'); syncIco(); syncHolo(); });
 }
 
 // ---------- click-through: only the circle and the bubble take the mouse ----------

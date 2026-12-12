@@ -82,8 +82,8 @@ export class OrbitLayer {
     for (const svg of [this.back, this.front]) {
       const defs = svgEl('defs', {}, svg);
       const g = svgEl('radialGradient', { id: `${svg === this.back ? 'b' : 'f'}-sat-glow` }, defs);
-      svgEl('stop', { offset: '0', 'stop-color': '#70DFFF', 'stop-opacity': '0.55' }, g);
-      svgEl('stop', { offset: '1', 'stop-color': '#20B8FF', 'stop-opacity': '0' }, g);
+      svgEl('stop', { offset: '0', 'stop-color': '#A4FFFF', 'stop-opacity': '0.55' }, g);
+      svgEl('stop', { offset: '1', 'stop-color': '#55E9E8', 'stop-opacity': '0' }, g);
     }
 
     // orbit paths: the full ellipse behind the core, its near (lower) half again in front
@@ -111,8 +111,8 @@ export class OrbitLayer {
         const p = svg === this.back ? 'b' : 'f';
         const grad = svgEl('linearGradient', { id: `${p}-trail-${s.id}`, gradientUnits: 'userSpaceOnUse' }, svg.querySelector('defs'));
         const warm = s.orbit === 2; // the outer orbit carries warm energy trails
-        svgEl('stop', { offset: '0', 'stop-color': warm ? '#FF9B45' : '#20B8FF', 'stop-opacity': '0' }, grad);
-        svgEl('stop', { offset: '1', 'stop-color': warm ? '#FF9B45' : '#70DFFF', 'stop-opacity': warm ? '0.55' : '0.7' }, grad);
+        svgEl('stop', { offset: '0', 'stop-color': warm ? '#FF4858' : '#55E9E8', 'stop-opacity': '0' }, grad);
+        svgEl('stop', { offset: '1', 'stop-color': warm ? '#FF4858' : '#A4FFFF', 'stop-opacity': warm ? '0.55' : '0.7' }, grad);
         const trail = svgEl('path', { class: 'sat-trail', stroke: `url(#${p}-trail-${s.id})` }, svg);
         const g = svgEl('g', { class: `sat sat-${s.id}` }, svg);
         svgEl('circle', { class: 'sat-glow', r: 26, fill: `url(#${p}-sat-glow)` }, g);

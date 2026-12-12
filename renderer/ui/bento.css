@@ -286,7 +286,7 @@ html[data-style="bento"] .menu-item[data-section="talk"] :is(.mi-k, .mi-th) { co
 html[data-style="bento"] .menu-item[data-section="talk"] .mi-ic { color: #000; width: 30px; height: 30px; }
 html[data-style="bento"] .menu-item[data-section="talk"] .mi-ic svg { width: 30px; height: 30px; }
 html[data-style="bento"] .menu-item[data-section="talk"].current::after { background: #000; }
-html[data-style="bento"] .menu-item[data-section="projects"] { grid-column: span 2; }
+html[data-style="bento"] .menu-item[data-section="projects"] { grid-column: span 1; } /* the last row also holds CAMERA */
 html[data-style="bento"] .menu-sep { display: none; }
 html[data-style="bento"] .menu-snd, html[data-style="bento"] .menu-win {
   grid-column: span 2;

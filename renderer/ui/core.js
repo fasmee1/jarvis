@@ -32,9 +32,9 @@ const WAKE_MS = 400; // wake reaction: logo pulse + one bright sweep
 const RIPPLE_MS = 700;
 
 const PAL = {
-  accent: [91, 225, 240],
+  accent: [85, 233, 232],
   white: [255, 255, 255],
-  amber: [255, 170, 80],
+  amber: [255, 72, 88],
   red: [255, 92, 108],
 };
 // Wireframe icosahedron (subdivided once: 42 vertices, 120 edges), unit radius.
@@ -582,7 +582,7 @@ export class Core {
 
   /** Calm + WebGL core: only what the 3D core cannot show — the node ring, connector nodes, follow-up arc. */
   _drawHolo(ctx, now, B) {
-    const HB = [32, 184, 255]; // #20B8FF
+    const HB = [85, 233, 232]; // #55E9E8
     const accent = mix(HB, PAL.red, this.err * 0.6);
     this._ring(ctx, R.node, rgba(HB, 0.07), B.rings);
     this._nodes(ctx, now, B, HB, accent);

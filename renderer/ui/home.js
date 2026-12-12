@@ -2,7 +2,7 @@
 // runs the render loop and turns real app signals into visuals.
 
 import './ease.js';
-import { W, H, pickLayout, setLayoutStyle } from './layout.js';
+import { W, H, CORE, pickLayout, setLayoutStyle } from './layout.js';
 import { HudReactor, normState } from './hud-reactor.js';
 import { HudBackdrop } from './hud-backdrop.js';
 import { Grid } from './grid.js';
@@ -10,12 +10,12 @@ import { Core } from './core.js';
 import { Cards } from './cards.js';
 import { Ticks } from './ticks.js';
 import { Docking } from './docking.js';
-import { OrbitLayer } from './orbits.js';
 import { ParticleCore } from './particle-core.js';
 import { Bento, dotFor, BENTO_POINTS } from './bento.js';
 import { STYLES } from './style-mode.js';
 
 const $ = (id) => document.getElementById(id);
+const R_VIS = 306; // reactor visual radius at scale 1 (stage px), as in ui/stage-viewer.js
 
 // Under a minute: "12.3s"; longer: "m:ss" / "h:mm:ss" so a long standby never grows a huge number.
 export function formatElapsed(ms) {
@@ -30,7 +30,7 @@ export function formatElapsed(ms) {
 
 const normStyle = (s) => (STYLES.includes(s) ? s : 'calm');
 
-/** One handle for the reactors (calm canvas + WebGL holo core / HUD svg / bento particle sphere): state goes to all, drawing only to the active one. */
+/** One handle for the reactors (calm canvas + holographic HUD / HUD svg / bento particle sphere): state goes to all, drawing only to the active one. */
 class CoreSwitch {
   constructor(calm, hud, bento) {
     this.calm = calm;
@@ -38,13 +38,19 @@ class CoreSwitch {
     this.bento = bento; // bento layer: owns the sphere canvas and where the sphere sits
     this.particles = null; // bento style: ui/particle-core.js, created on use
     this.active = calm;
-    this.holo = null; // calm style: vendor/holo-core.min.js, loaded on first use
-    this.intro = null; // calm boot intro progress (ui/calm-intro.js), handed to the holo core each frame
-    this.holoCanvas = document.createElement('canvas');
-    this.holoCanvas.className = 'holo-canvas';
-    this.holoCanvas.setAttribute('aria-hidden', 'true');
-    calm.canvas.before(this.holoCanvas);
-    this.mark = document.getElementById('core-mark');
+    this.holo = null; // calm style: the holographic HUD (vendor/hud-design.min.js), loaded on first use
+    this.introPending = true; // the first design core holds its boot intro for ui/boot.js
+    this.designEl = document.getElementById('design-bg');
+    // the orb's copy above popups while it sits in the bottom-left badge (see placeOrb)
+    this.badgeCanvas = document.createElement('canvas');
+    this.badgeCanvas.className = 'design-badge';
+    this.badgeCanvas.setAttribute('aria-hidden', 'true');
+    calm.canvas.before(this.badgeCanvas);
+    // whichever way the boot went (short path, other style), the HUD is live from here on
+    addEventListener('app:ready', () => {
+      this.introPending = false;
+      if (this.holo && !this.holo.introDone) this.holo.skipIntro();
+    }, { once: true });
     this.last = { state: 'STANDBY', scale: 1, reduced: false };
     for (const m of ['setState', 'setSignals', 'pulseActivity', 'wake', 'setFollow', 'setNodes', 'flashNode', 'holdNode', 'setHover', 'setDocked', 'resize']) {
       this[m] = (...a) => {
@@ -73,17 +79,7 @@ class CoreSwitch {
       }
       this.particles.resize();
     }
-    this.active.frame(now, dt);
-    if (!this.holo || this.active !== this.calm) return;
-    const B = this.calm.boot;
-    this.holo.intro = this.intro;
-    this.holo.frame(now, dt, B ? B.rings : 1);
-    // the wordmark follows the boot's logo step, then belongs to CSS again
-    if (B) this.mark.style.opacity = String(B.logo);
-    else if (this.mark.style.opacity) this.mark.style.opacity = '';
-    // the wordmark glows with the real voice level (only written when it changes)
-    const v = Math.round((this.holo.voice || 0) * 30) / 30;
-    if (v !== this._vl) { this._vl = v; this.mark.style.setProperty('--vl', v.toFixed(3)); }
+    this.active.frame(now, dt); // the design core runs its own animation loop
   }
   /** Bento: ms until the mask is whole (the voice waits for it); 0 for the other reactors. */
   /** Show a feeling on the particle mask (bento only). */
@@ -92,6 +88,12 @@ class CoreSwitch {
   cue(text) { if (this.particles && this.active === this.particles) this.particles.cue(text); }
   /** Turn the particles into a picture for a few seconds (bento only). */
   showShape(name) { if (this.particles && this.active === this.particles) this.particles.showShape(name); }
+  /** Calm: the holographic orb follows the reactor (popups shrink it to the bottom-left badge). */
+  placeOrb(p) {
+    this.last.place = p;
+    this.badgeCanvas.parentElement.classList.toggle('orb-badge', !!(p && this.holo));
+    if (this.holo) this.holo.placeOrb(p);
+  }
   speakLead() { return this.particles && this.active === this.particles ? this.particles.intend() : 0; }
   beginBoot(order) { return this.calm.beginBoot(order); }
   endBoot() { this.calm.endBoot(); }
@@ -134,42 +136,51 @@ class CoreSwitch {
     old.replaceWith(old.cloneNode(false));
   }
 
-  /** Load the WebGL core; without WebGL the 2D calm reactor stays as it is. */
+  /** Load the full-screen holographic HUD (vendor/hud-design.min.js); without WebGL the 2D calm reactor stays. */
   _holoOn() {
-    if (this.holo || this._loading) return;
+    if (this.holo || this._loading) return this._ready || Promise.resolve(null);
     this._loading = true;
-    import('./vendor/holo-core.min.js').then(({ createHoloCore }) => {
+    this._ready = import('./vendor/hud-design.min.js').then(({ createDesignCore }) => {
       this._loading = false;
-      if (this.active !== this.calm || this.holo) return;
+      if (this.active !== this.calm || this.holo) return this.holo;
       try {
-        this.holo = createHoloCore(this.holoCanvas, { quality: this.calm.quality, reduced: this.last.reduced });
+        this.holo = createDesignCore(this.designEl, { quality: this.calm.quality, reduced: this.last.reduced, intro: this.introPending });
       } catch (err) {
-        console.warn('[holo] WebGL unavailable, keeping the 2D reactor:', err && err.message);
-        return;
+        console.warn('[design] WebGL unavailable, keeping the 2D reactor:', err && err.message);
+        return null;
       }
+      this.introPending = false;
       this.holo.onLost = () => this._holoOff();
       this.holo.setState(this.last.state);
-      this.holo.resize(this.last.scale);
+      this.holo.setMirror(this.badgeCanvas);
+      this.placeOrb(this.last.place || null);
       this.calm.setHolo(true);
-      this.holoCanvas.parentElement.classList.add('holo-on');
+      document.getElementById('home').classList.add('design-on');
+      return this.holo;
     }).catch((err) => {
       this._loading = false;
-      console.warn('[holo] failed to load:', err && err.message);
+      console.warn('[design] failed to load:', err && err.message);
+      return null;
     });
+    return this._ready;
   }
 
-  /** Free the GPU resources (HUD style, or the context was lost). */
+  /** The design core once it runs (null without WebGL or in another style). */
+  designReady() {
+    return this.active === this.calm ? this._holoOn() : Promise.resolve(null);
+  }
+
+  /** Free the GPU resources (another style, or the context was lost). */
   _holoOff() {
+    this.introPending = false;
     this.calm.setHolo(false);
-    this.holoCanvas.parentElement.classList.remove('holo-on');
+    document.getElementById('home').classList.remove('design-on');
+    this.badgeCanvas.parentElement.classList.remove('orb-badge');
+    this._ready = null;
     if (!this.holo) return;
     const h = this.holo;
     this.holo = null;
     try { h.dispose(); } catch { /* already gone */ }
-    // a disposed context cannot be reopened on the same element
-    const fresh = this.holoCanvas.cloneNode(false);
-    this.holoCanvas.replaceWith(fresh);
-    this.holoCanvas = fresh;
   }
 }
 
@@ -193,19 +204,12 @@ export class Home {
     this.bandsProvider = null;
     this.speaking = false;
     this.layoutName = '';
-    // calm style: satellites on Saturn-like orbits open the cards (ui/orbits.js)
-    this.orbit = new OrbitLayer({ stage: this.stage, onPick: (id) => this.docking && this.docking.toggle(id) });
-    this.cards.onPing = (id) => this.orbit.ping(id);
     $('core-hit').addEventListener('click', () => onCoreClick());
     addEventListener('resize', () => this.resize());
     this._idle();
     this._applyStyle(normStyle(document.documentElement.dataset.style || 'hud'), true);
     this.resize();
     this.docking = new Docking(this);
-    this.docking.onChange(() => {
-      const d = this.docking;
-      this.orbit.setOpen([...d.st.keys()].filter((id) => !d.isDocked(id)));
-    });
     this.docking._sync();
     this._clock();
     this._last = performance.now();
@@ -233,8 +237,8 @@ export class Home {
     this.core.setStyle(style);
     this.grid.setStyle(style);
     this.backdrop.setActive(style === 'hud');
-    // orbital cards in calm: leaders end on the moving satellites; the dock state is per session
-    this.cards.nodeAt = style === 'calm' ? (id) => this.orbit.pointOf(id) : null;
+    // calm and bento: one card at a time, the dock state is per session
+    this.cards.nodeAt = null; // no satellites: calm cards open from the open-all button and by voice
     if (this.docking) this.docking.setOrbital(style !== 'hud'); // bento: one card at a time, no satellites
     this.hud.onParallax = (px, py) => {
       this.backdrop.parallax(px, py);
@@ -249,7 +253,6 @@ export class Home {
   /** Reduced motion: the reactor holds still instead of breathing / orbiting. */
   setReduced(on) {
     this.core.setReduced(on);
-    this.orbit.setReduced(on);
   }
 
   /**
@@ -288,6 +291,7 @@ export class Home {
     this.stage.style.transform = `translate(${ox}px, ${oy}px) scale(${scale})`;
     this.grid.resize(this.t);
     this.core.resize(scale);
+    if (this.cards) this._placeOrb();
     const layout = pickLayout(innerWidth, innerHeight);
     if (layout.name !== this.layoutName) {
       this.layoutName = layout.name;
@@ -302,6 +306,16 @@ export class Home {
     const wrap = $('core-wrap');
     if (R.x === 0 && R.y === 0 && R.s === 1 && R.r === 0) wrap.style.transform = '';
     else wrap.style.transform = `translate(${R.x}px, ${R.y}px) rotate(${R.r}deg) scale(${R.s})`;
+    this._placeOrb();
+  }
+
+  /** Where the reactor is in window px, for the calm style's WebGL orb (null = home position). */
+  _placeOrb() {
+    const R = this.cards.reactor;
+    const t = this.t;
+    if (!t || (R.x === 0 && R.y === 0 && R.s === 1)) { this.core.placeOrb(null); return; }
+    // half = half the 720 px core box, so the copy fills the box the reactor (and this canvas) scales with
+    this.core.placeOrb({ cx: t.ox + (CORE.x + R.x) * t.scale, cy: t.oy + (CORE.y + R.y) * t.scale, s: R.s, r: R_VIS * R.s * t.scale, half: 360 * R.s * t.scale });
   }
 
   _replay() {
@@ -451,13 +465,12 @@ export class Home {
     }
     this.core.setSignals({ level, bands });
     this.core.frame(now, dt);
-    // orbits run in calm, but not in camera mode (the reactor is the mini one there)
-    const orbOn = this.style === 'calm' && !(this.docking && this.docking.camMode);
-    if (orbOn !== this.orbit.active) {
-      this.orbit.setActive(orbOn);
-      this.root.classList.toggle('orbital', orbOn);
+    // calm: one card at a time without satellites (the holographic HUD has no orbits); not in camera mode
+    const orbital = this.style === 'calm' && !(this.docking && this.docking.camMode);
+    if (orbital !== this._orbital) {
+      this._orbital = orbital;
+      this.root.classList.toggle('orbital', orbital);
     }
-    this.orbit.frame(now, dt, this.cards.hovered && this.cards.hovered.id);
     this.cards.layoutLeaders();
     this.cards.frame(now, { speaking: this.speaking });
 

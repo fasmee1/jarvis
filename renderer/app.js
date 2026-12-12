@@ -103,6 +103,7 @@ let talk = null; // Conversation popup (set up below)
 const sections = new Sections({
   onTalk: () => talk.open(),
   onProjects: () => projectsPanel.open(),
+  onCamera: () => toggleCamera(),
   onChange: (name) => {
     home.setVisible(!name);
     if (videoEditor) { if (name === 'video') videoEditor.onShow(); else videoEditor.onHide(); }
@@ -1602,6 +1603,11 @@ const cameraPanel = new CameraPanel({
   overlayOn: () => (S.settings ? S.settings.visionOverlay : true),
   onChange: (state) => {
     $('btn-cam').classList.toggle('on', state === 'on');
+    // the menu's CAMERA tile says what a click will do
+    const mc = $('menu-camera');
+    mc.classList.toggle('cam-on', state === 'on');
+    mc.setAttribute('aria-pressed', String(state === 'on'));
+    mc.querySelector('.mi-th').textContent = state === 'on' ? 'ปิดกล้อง' : 'เปิดกล้อง';
     if (state !== 'on') setLook(false);
   },
   onError: (msg) => notice(`กล้อง: ${msg}`, 'error'),
@@ -2912,11 +2918,29 @@ function wireDom() {
   autoInstall();
   const { greet: greetAt } = await bootDone;
   await greetAt;
-  greet();
-  if (await api.invoke('camera:autostart')) cameraPanel.turnOn();
+  // the recap's spoken answer replaces the greeting
+  if (!(init.bootLaunch && await recapLastChat().catch(() => false))) greet();
+  if(await api.invoke('camera:autostart')) cameraPanel.turnOn();
   // hands-free never starts by itself unless the user consented and asked for it
   if (S.settings.handsFreeAutoStart && S.settings.handsFreeConsent) toggleHandsFree(true);
 })();
+
+/**
+ * When the PC starts (--boot): reopen the latest conversation of this folder and ask for a short status.
+ * Skipped when there is none, or the user already started typing / talking.
+ * @returns {Promise<boolean>} true when the question was sent
+ */
+async function recapLastChat() {
+  const idle = () => !S.busy && !S.lastUserText && !$('input').value.trim();
+  if (!idle()) return false;
+  const list = await api.invoke('history:list');
+  const last = list && list.ok && !list.current && list.sessions[0];
+  if (!last || !idle()) return false;
+  const r = await api.invoke('history:resume', last.id);
+  if (!r.ok) return false;
+  showResumed(r.messages, last.title);
+  return send('สรุปงานในแชทนี้สั้นๆ ไม่เกิน 3 ประโยค: ทำถึงไหนแล้ว อยู่ขั้นตอนไหน ยังติดตรงไหน (แค่สรุป ห้ามลงมือทำหรือแก้อะไรต่อ)');
+}
 
 /**
  * Voice greeting after the ready chime (ON by default, can be turned off in settings).
