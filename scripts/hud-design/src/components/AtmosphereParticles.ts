@@ -20,9 +20,10 @@ export class AtmosphereParticles implements Updatable {
         fragmentShader: frag,
         uniforms: {
           uDriftTime: shared.uDriftTime,
-          uTime: shared.uTime,
+          uTime: shared.uBoardTime,
           uProjScale: shared.uProjScale,
           uAttract: { value: 0 },
+          uAttractShare: { value: 1 },
           uHalf: { value: half },
         },
       }),
@@ -31,9 +32,10 @@ export class AtmosphereParticles implements Updatable {
     this.points.renderOrder = 60;
   }
 
-  update({ dt, params }: FrameContext) {
+  update({ dt, params, board }: FrameContext) {
     this.attract += (params.attract - this.attract) * (1 - Math.exp(-dt * 1.5));
     this.points.material.uniforms.uAttract.value = this.attract * 0.55;
+    this.points.material.uniforms.uAttractShare.value = board.light;
   }
 
   dispose() {

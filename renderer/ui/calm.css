@@ -1194,6 +1194,9 @@ html[data-style="calm"] #settings::after {
   background: url('fx/chat-reactor.svg') center / contain no-repeat;
   animation: cv-reactor 120s linear infinite;
 }
+/* motion "balanced": the watermarks (chat and settings) hold still, a turning one keeps the GPU drawing */
+html[data-style="calm"][data-motion="balanced"] .cv .cv-main::before,
+html[data-style="calm"][data-motion="balanced"] #settings::after { animation: none; }
 html[data-style="calm"] #settings > :is(.view-head, .view-body) { position: relative; z-index: 1; }
 @media (min-width: 1500px) {
   html[data-style="calm"] body.in-section #settings .view-body { padding-left: 128px; padding-right: 128px; }

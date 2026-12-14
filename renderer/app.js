@@ -2187,16 +2187,21 @@ function wireSettings() {
   try { quality = localStorage.getItem('jarvis.quality') || 'high'; } catch { /* storage unavailable */ }
   $('ui-quality').value = quality;
   home.setQuality(quality);
-  // style mode (hud | calm | bento) and motion (auto | full | reduced): see ui/style-mode.js
+  let fps = '60';
+  try { fps = localStorage.getItem('jarvis.fps') === '30' ? '30' : '60'; } catch { /* storage unavailable */ }
+  $('ui-fps').value = fps;
+  home.setFps(Number(fps));
+  // style mode (hud | calm | bento) and motion (auto | full | balanced | reduced): see ui/style-mode.js
   $('ui-style').value = getStyle();
   $('ui-motion').value = getMotion();
   $('ui-intro').value = getIntroMode();
   $('ui-intro').onchange = (e) => setIntroMode(e.target.value);
   $('ui-style').onchange = (e) => setStyle(e.target.value);
   $('ui-motion').onchange = (e) => setMotion(e.target.value);
-  onStyleChange(({ style, reduced }) => {
+  onStyleChange(({ style, reduced, balanced }) => {
     home.setStyle(style);
     home.setReduced(reduced);
+    home.setBalanced(balanced);
     $('ui-style').value = style;
     orbBridge.set({ style }); // the desktop icon follows the screen style
   });
@@ -2235,6 +2240,10 @@ function wireSettings() {
   $('ui-voice-greeting').onchange = (e) => sfx.setGreeting(e.target.checked);
   $('btn-hud-sound').onclick = toggleSound;
   $('menu-snd-toggle').onclick = toggleSound;
+  $('ui-fps').onchange = (e) => {
+    home.setFps(Number(e.target.value));
+    try { localStorage.setItem('jarvis.fps', e.target.value); } catch { /* ignore */ }
+  };
   $('ui-quality').onchange = (e) => {
     home.setQuality(e.target.value);
     try { localStorage.setItem('jarvis.quality', e.target.value); } catch { /* ignore */ }

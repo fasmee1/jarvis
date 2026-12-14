@@ -4,6 +4,7 @@ uniform float uDriftTime;
 uniform float uTime;
 uniform float uProjScale;
 uniform float uAttract;
+uniform float uAttractShare; // part of the particles that stream in
 uniform vec2 uHalf;
 
 attribute float aSize;
@@ -27,9 +28,10 @@ void main() {
 
   float k = fract(seed * 3.17 + uTime * (0.16 + 0.14 * fract(seed * 11.0)));
   vec3 target = vec3(p.xy * 0.06, p.z * 0.5 + 0.4);
+  float attract = uAttract * step(fract(seed * 5.31), uAttractShare);
   vec3 pa = mix(p, target, k * k);
-  p = mix(p, pa, uAttract);
-  float fade = mix(1.0, sin(k * 3.14159), uAttract);
+  p = mix(p, pa, attract);
+  float fade = mix(1.0, sin(k * 3.14159), attract);
 
   vec4 mv = modelViewMatrix * vec4(p, 1.0);
   gl_Position = projectionMatrix * mv;

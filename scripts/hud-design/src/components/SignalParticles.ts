@@ -51,11 +51,15 @@ export class SignalParticles implements Updatable {
     return p;
   }
 
-  update({ dt, params }: FrameContext) {
+  update({ dt, params, board }: FrameContext) {
+    // board held still (balanced motion): the packets are invisible, so skip the work
+    const hidden = board.live === 0;
+    this.heads.visible = this.flashes.visible = !hidden;
+    if (hidden) return;
     const m = this.manager;
-    m.update(dt, params.signalSpeed, params.signalDensity * 0.75, params.flowDir);
+    m.update(dt, params.signalSpeed, params.signalDensity * 0.75 * board.light, params.flowDir);
     // fade packets out while the flow direction flips (matches the circuit shader)
-    const fade = Math.min(1, Math.abs(params.flowDir) / 0.7);
+    const fade = Math.min(1, Math.abs(params.flowDir) / 0.7) * board.live;
 
     const hg = this.heads.geometry;
     const pos = hg.getAttribute('position').array as Float32Array;
@@ -99,7 +103,7 @@ export class SignalParticles implements Updatable {
       fcol[j * 3] = f.color.r * 2;
       fcol[j * 3 + 1] = f.color.g * 2;
       fcol[j * 3 + 2] = f.color.b * 2;
-      falpha[j] = life;
+      falpha[j] = life * board.live;
     });
     for (const n of ['position', 'aSize', 'aColor', 'aAlpha']) fg.getAttribute(n).needsUpdate = true;
   }

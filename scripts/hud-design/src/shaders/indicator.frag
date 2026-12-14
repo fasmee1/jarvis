@@ -3,12 +3,14 @@
 //  0 rect  1 frame  2 dot  3 triangle  4 capsule  5 bracket  6 bokeh
 //  7 data cell  8 cross  9 pill (glowing needle)  10 soft rect
 uniform float uTime;
+uniform float uStill;
 uniform float uWorldPerPx;
 uniform float uStroke;
 uniform float uAlert;
 uniform float uActivity;
 uniform float uOpacity;
 uniform float uGain;
+uniform float uHalo;
 
 varying vec2 vUv;
 varying vec2 vSize;
@@ -57,6 +59,7 @@ void main() {
     float rr = min(hs.x, hs.y);
     float q = length(p / hs);
     m = exp(-q * q * 3.2) * 0.75 + (1.0 - smoothstep(0.55, 0.95, q)) * 0.35;
+    m *= uHalo;
   } else if (shape < 7.5) {                // data cell: frame + live fill level
     float fr = abs(sdBox(p, hs - t * 0.5 - aa)) - t * 0.5;
     float level = hash(seed * 3.1 + floor(uTime * (0.8 + uActivity * 2.0) + seed * 5.0));
@@ -67,11 +70,11 @@ void main() {
   } else if (shape < 9.5) {                // glowing pill / needle
     float rr = min(hs.x, hs.y);
     float dd = sdRound(p, hs * 0.75, rr * 0.75);
-    m = (1.0 - smoothstep(-aa, aa, dd)) + exp(-max(dd, 0.0) / (rr * 0.6)) * 0.6;
+    m = (1.0 - smoothstep(-aa, aa, dd)) + exp(-max(dd, 0.0) / (rr * 0.6)) * 0.6 * uHalo;
   } else {                                 // soft (defocused) rect
     float rr = min(hs.x, hs.y) * 0.35;
     float dd = sdRound(p, hs * 0.8, rr);
-    float blur = min(hs.x, hs.y) * 0.35;
+    float blur = mix(aa, min(hs.x, hs.y) * 0.35, uHalo);
     m = 1.0 - smoothstep(-blur, blur, dd);
   }
 
@@ -91,6 +94,8 @@ void main() {
   } else if (mode > 2.5) {                 // pulse
     b = 0.6 + 0.4 * sin(uTime * (1.2 + rate) + seed * 20.0);
   }
+
+  b = mix(b, mode > 0.5 ? 0.8 : 1.0, uStill); // held still: blinkers glow steadily
 
   float isRed = step(vColor.g * 3.0 + 0.02, vColor.r);
   float alertFlash = step(0.5, fract(uTime * 2.2 + seed * 0.15));

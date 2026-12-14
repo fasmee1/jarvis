@@ -69,7 +69,8 @@ export class IndicatorField implements Updatable {
       vertexShader: vert,
       fragmentShader: frag,
       uniforms: {
-        uTime: shared.uTime,
+        uTime: shared.uBoardTime,
+        uStill: shared.uStill,
         uWorldPerPx: shared.uWorldPerPx,
         uAlert: shared.uAlert,
         uActivity: shared.uActivity,

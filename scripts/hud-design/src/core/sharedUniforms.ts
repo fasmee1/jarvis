@@ -10,6 +10,10 @@ import { PALETTE } from './palette';
  */
 export const shared = {
   uTime: { value: 0 },
+  /** Background clock: stops while the board holds still (motion "balanced"). */
+  uBoardTime: { value: 0 },
+  /** 0 = background animates, 1 = held still (no blinking). */
+  uStill: { value: 0 },
   /** Ring / energy flow clock (scaled by state activity). */
   uFlowTime: { value: 0 },
   /** Circuit signal clock (scaled by signal speed). */
@@ -22,6 +26,10 @@ export const shared = {
   uWorldPerPx: { value: 0.01 },
   /** Converts world-space point size into pixels: bufferHeight / (2·tan(fov/2)). */
   uProjScale: { value: 1000 },
+  /** 1 = the soft halos drawn into the shapes, 0 = crisp (motion "balanced"). */
+  uHalo: { value: 1 },
+  /** 0..1: circuit traces thicken where the wave and the scan line pass (balanced, thinking). */
+  uThick: { value: 0 },
   uAlert: { value: 0 },
   uActivity: { value: 0 },
   uAudio: { value: 0 },

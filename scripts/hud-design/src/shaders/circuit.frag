@@ -3,6 +3,7 @@
 // radial "sequential illumination" wave (PROCESSING) and red alert (ERROR).
 uniform float uSignalTime;
 uniform float uTime;
+uniform float uStill;
 uniform float uSignalDensity;
 uniform float uScanX;
 uniform float uScanStrength;
@@ -18,6 +19,9 @@ uniform float uRevealR;
 uniform float uAxisReveal;
 uniform float uRevealGlow;
 uniform float uGain;
+uniform float uThick;
+varying float vGrow;
+uniform float uHalo;
 uniform vec3 uRed;
 
 varying float vSide;
@@ -36,17 +40,22 @@ void main() {
   float signal = vParams.w;
 
   // Cross-section: crisp anti-aliased edge (or gaussian for soft smears).
-  float aa = fwidth(vSide);
-  float edge = 1.0 - smoothstep(1.0 - aa * 1.5, 1.0, abs(vSide));
-  float core = 1.0 - abs(vSide);
-  float soft = exp(-vSide * vSide * 2.6);
-  float shape = mix(edge * (0.6 + 0.4 * core), soft, uSoft);
+  float wr = length(vWorld);
+  float lit = max(exp(-pow((wr - uWaveR) * 1.4, 2.0)), exp(-abs(vWorld.x - uScanX) * 2.0));
+  float grow = uThick * smoothstep(3.3, 3.9, wr) * min(1.0, 1.6 * lit);
+  float side = abs(vSide) * vGrow / (1.0 + grow); // 0 at the centre line, 1 at the stroke's edge
+  float aa = fwidth(side);
+  float edge = 1.0 - smoothstep(1.0 - aa * 1.5, 1.0, side);
+  float core = max(0.0, 1.0 - side);
+  float soft = exp(-side * side * 2.6);
+  float shape = mix(edge * (0.6 + 0.4 * core), soft * uHalo, uSoft);
 
   // Travelling signal packets.
   float h = hash(seed * 13.1);
   float sigOn = clamp((uSignalDensity * signal - h) * 8.0 + 0.5, 0.0, 1.0) * step(0.001, signal);
   float period = 2.6 + hash(seed * 3.7) * 4.5;
   float dirSign = uFlowDir >= 0.0 ? 1.0 : -1.0;
+  sigOn *= 1.0 - uStill; // held still: no travelling light
   sigOn *= smoothstep(0.0, 0.7, abs(uFlowDir)); // invisible at the moment of flipping
   float x = mod(uSignalTime * abs(speed) - sign(speed) * dirSign * vDist + seed * period, period);
   float trail = exp(-x * 5.0);

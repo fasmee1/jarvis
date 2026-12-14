@@ -2,6 +2,7 @@ import { Group,
   Object3D, MathUtils, NoToneMapping, PerspectiveCamera, Scene, SRGBColorSpace, Vector2, WebGLRenderer } from 'three';
 import { FRAME } from '../core/coords';
 import { shared } from '../core/sharedUniforms';
+import { boardBlur, boardMotion, designFrameStep } from'../../../../renderer/ui/design-state.js';
 import { AnimationManager, type FrameContext } from '../systems/AnimationManager';
 import type { AudioSource } from '../systems/AudioSource';
 import type { JarvisStateManager } from '../systems/JarvisStateManager';
@@ -48,6 +49,10 @@ export interface EngineOptions {
   /** Starting index into QUALITY_LEVELS (0 = ultra). */
   quality?: number;
   reduced?: boolean;
+  /** Motion "balanced": the background moves only while thinking. */
+  balanced?: boolean;
+  /** Redraw limit from the settings: 30 or 60 (default). */
+  fps?: number;
   /** Only the orb (core + rings), camera fitted to it: the desktop Floating Orb. */
   orbOnly?: boolean;
 }
@@ -77,6 +82,10 @@ export class JarvisEngine {
   stats = { fps: 60, quality: QUALITY_LEVELS[0].name };
 
   private reduced: boolean;
+  private balanced: boolean;
+  private boardLive = 1;
+  private fps: number;
+  private circuits: CircuitNetwork;
   private orbOnly: boolean;
   private paused = false;
   private renderFrame = () => {
@@ -108,6 +117,8 @@ export class JarvisEngine {
   }
   private orb = new Group();
   private orbPlace: OrbPlacement | null = null;
+  /** When the orb last moved (a popup opening / closing): balanced motion draws at 60 fps then. */
+  private orbMovedAt = -Infinity;
   private visibleH = FRAME.h;
 
   constructor(
@@ -117,7 +128,9 @@ export class JarvisEngine {
     opts: EngineOptions = {},
   ) {
     this.reduced = !!opts.reduced;
+    this.balanced = !!opts.balanced;
     this.orbOnly = !!opts.orbOnly;
+    this.fps = opts.fps === 30 ? 30 : 60;
     this.quality = Math.max(0, Math.min(QUALITY_LEVELS.length - 1, opts.quality ?? 1));
     this.renderer = new WebGLRenderer({ antialias: false, alpha: false, powerPreference: 'high-performance' });
     this.renderer.outputColorSpace = SRGBColorSpace;
@@ -136,6 +149,7 @@ export class JarvisEngine {
 
     // ── build the holographic system ──
     const circuits = new CircuitNetwork();
+    this.circuits = circuits;
     const indicators = createBoardIndicators();
     const signals = new SignalParticles(circuits.signalPaths);
     const rings = new MechanicalRings();
@@ -188,9 +202,10 @@ export class JarvisEngine {
     const rect = container.getBoundingClientRect();
     this.width = Math.max(1, rect.width);
     this.height = Math.max(1, rect.height);
+    this.lighting.balanced = this.balanced;
     this.lighting.build(QUALITY_LEVELS[this.quality], this.width, this.height, this.pixelRatio());
     this.applySize();
-    this.ro = new ResizeObserver(() => {
+    this.ro =new ResizeObserver(() => {
       const r = container.getBoundingClientRect();
       this.width = Math.max(1, r.width);
       this.height = Math.max(1, r.height);
@@ -202,6 +217,7 @@ export class JarvisEngine {
 
     // ── loop ──
     this.anim.onFrame = this.onFrame;
+    this.anim.step = () => designFrameStep(this.balanced, this.state.state, this.intro.done, performance.now() - this.orbMovedAt < 400, this.fps);
     this.anim.start(this.frameContext, this.renderFrame);
   }
 
@@ -271,6 +287,8 @@ export class JarvisEngine {
 
   /** Follow the app's reactor; null = the design's own centre and size. */
   setOrbPlacement(p: OrbPlacement | null) {
+    const was = this.orbPlace;
+    if (p?.cx !== was?.cx || p?.cy !== was?.cy || p?.s !== was?.s) this.orbMovedAt = performance.now();
     this.orbPlace = p;
     this.applyOrb();
   }
@@ -364,6 +382,18 @@ export class JarvisEngine {
     this.reduced = !!on;
   }
 
+  setFps(fps: number) {
+    this.fps = fps === 30 ? 30 : 60;
+  }
+
+  setBalanced(on: boolean) {
+    if (!!on === this.balanced) return;
+    this.balanced = !!on;
+    this.lighting.balanced = this.balanced;
+    this.lighting.build(QUALITY_LEVELS[this.quality], this.width, this.height, this.pixelRatio());
+    this.applySize();
+  }
+
   private onPointer = (e: PointerEvent) => {
     this.mouse.set((e.clientX / window.innerWidth) * 2 - 1, -((e.clientY / window.innerHeight) * 2 - 1));
   };
@@ -374,9 +404,18 @@ export class JarvisEngine {
     const p = this.state.params;
 
     shared.uTime.value = t;
+    const board = boardMotion(this.balanced, this.state.state, this.intro?.done ?? true);
+    this.boardLive += (board.live - this.boardLive) * (1 - Math.exp(-dt * 4));
+    const live = this.boardLive > 0.999 ? 1 : this.boardLive < 0.001 ? 0 : this.boardLive; // fully stops
+    shared.uBoardTime.value += dt * live;
+    shared.uStill.value = 1 - live;
+    this.lighting.blurTarget = boardBlur(this.balanced, this.intro?.done ?? true);
+    this.lighting.waveR = this.circuits.waveRadius;
+    this.circuits.noScan = this.balanced;
+    this.lighting.scanX = this.circuits.scanPosition;
     shared.uFlowTime.value += dt * p.flow;
     shared.uSignalTime.value += dt * p.signalSpeed;
-    shared.uDriftTime.value += dt * p.drift;
+    shared.uDriftTime.value += dt * p.drift * live;
     shared.uPulseTime.value += dt * p.pulseRate;
     if (this.intro?.takeBreathReset()) this.breathPhase = 0; // first inhale when the system comes online
     this.breathPhase += dt * p.breathRate;
@@ -391,11 +430,11 @@ export class JarvisEngine {
     const k = 1 - Math.exp(-dt * 2.5);
     this.mouseSmooth.lerp(this.mouse, k);
     const drift = this.reduced || this.orbOnly ? 0 : 1;
-    this.camera.position.x = (this.mouseSmooth.x * 0.9 + Math.sin(t * 0.13) * 0.12) * drift;
-    this.camera.position.y = (this.mouseSmooth.y * 0.5 + Math.cos(t * 0.11) * 0.08) * drift;
+    this.camera.position.x = (this.mouseSmooth.x * 0.9 + Math.sin(shared.uBoardTime.value * 0.13) * 0.12) * drift;
+    this.camera.position.y = (this.mouseSmooth.y * 0.5 + Math.cos(shared.uBoardTime.value * 0.11) * 0.08) * drift;
     this.camera.lookAt(0, 0, 0);
 
-    return { dt, t, params: p, audio: this.audio.frame, breath };
+    return { dt, t, params: p, audio: this.audio.frame, breath, board: { live, light: board.light } };
   };
 
   /** Adaptive quality: step down when the frame rate stays low. */

@@ -816,6 +816,7 @@
           <select id="ui-motion">
             <option value="auto">ตามระบบ (Windows reduce motion)</option>
             <option value="full">เต็ม — เล่นอนิเมชั่นทั้งหมด</option>
+            <option value="balanced">สมดุล — ฉากหลังนิ่ง ขยับเฉพาะตอนคิด (หน้า Calm)</option>
             <option value="reduced">ลด — เกือบไม่มีอนิเมชั่น</option>
           </select>
         </label>
@@ -826,9 +827,16 @@
             <option value="off">ปิด — ข้ามเข้าหน้าหลักทันที</option>
           </select>
         </label>
+        <label>ความลื่นของฉาก 3D (หน้า Calm)
+          <select id="ui-fps">
+            <option value="60">60 ภาพต่อวินาที — ลื่นกว่า</option>
+            <option value="30">30 ภาพต่อวินาที — เบาเครื่องกว่า</option>
+          </select>
+        </label>
         <label>คุณภาพกราฟิก
           <select id="ui-quality">
-            <option value="high">High — 60 fps, แสงนุ่มที่โลโก้</option>
+            <option value="high">High — ครบทุกเอฟเฟกต์ วาดตามความเร็วจอ</option>
+            <option value="balanced">สมดุล — ลดแสงฟุ้ง, อยู่เฉย ๆ 30 fps ตอนทำงาน 60 fps</option>
             <option value="low">Low — 30 fps, ไม่มีแสง (ประหยัดเครื่อง)</option>
           </select>
         </label>

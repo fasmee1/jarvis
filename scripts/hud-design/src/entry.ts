@@ -48,6 +48,10 @@ const QUALITY: Record<string, number> = { high: 1, low: 3 };
 export interface DesignCoreOptions {
   quality?: string;
   reduced?: boolean;
+  /** Motion "balanced": the background moves only while thinking. */
+  balanced?: boolean;
+  /** Redraw limit from the settings: 30 or 60 (default). */
+  fps?: number;
   /** Hold the boot intro until playIntro(). */
   intro?: boolean;
   /** Only the orb, fitted to the container (the desktop Floating Orb). */
@@ -61,6 +65,8 @@ export function createDesignCore(container: HTMLElement, opts: DesignCoreOptions
     intro: !!opts.intro,
     quality: QUALITY[opts.quality ?? 'high'] ?? 1,
     reduced: !!opts.reduced,
+    balanced: !!opts.balanced,
+    fps: opts.fps,
     orbOnly: !!opts.orbOnly,
   });
   let introWait: ((phase: IntroPhase) => void) | null = null;
@@ -89,6 +95,12 @@ export function createDesignCore(container: HTMLElement, opts: DesignCoreOptions
     },
     setReduced(on: boolean) {
       engine.setReduced(on);
+    },
+    setFps(fps: number) {
+      engine.setFps(fps);
+    },
+    setBalanced(on: boolean) {
+      engine.setBalanced(on);
     },
     /** Play the boot intro; resolves when it ends (or is skipped). */
     playIntro({ sound = true, volume = 1 } = {}) {

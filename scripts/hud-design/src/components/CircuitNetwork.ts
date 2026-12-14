@@ -17,7 +17,8 @@ function circuitMaterial(opacity: number, soft = 0) {
     uniforms: {
       uWorldPerPx: shared.uWorldPerPx,
       uSignalTime: shared.uSignalTime,
-      uTime: shared.uTime,
+      uTime: shared.uBoardTime,
+      uStill: shared.uStill,
       uAlert: shared.uAlert,
       uRed: shared.uRed,
       uSignalDensity: { value: 0.4 },
@@ -135,6 +136,18 @@ export class CircuitNetwork implements Updatable {
   readonly signalPaths: SignalPathDef[] = [];
   private scanX = -10;
   private waveR = 0;
+  /** Motion "balanced": no left → right scan line. */
+  noScan = false;
+
+  /** World x of the sweeping scan line. */
+  get scanPosition() {
+    return this.noScan ? -100 : this.scanX;
+  }
+
+  /** World radius of the wave expanding from the core. */
+  get waveRadius() {
+    return this.waveR;
+  }
 
   constructor() {
     const { hard, soft } = expandPaths(PATHS, 11);
@@ -156,24 +169,26 @@ export class CircuitNetwork implements Updatable {
     }
   }
 
-  update({ dt, params }: FrameContext) {
+  update({ dt, params, board }: FrameContext) {
     // scan line crosses the board left → right, pauses off-screen
-    this.scanX += dt * 2.2 * params.scanSpeed;
+    this.scanX += dt * 2.2 * params.scanSpeed * board.live;
     if (this.scanX > 14) this.scanX = -14;
     // sequential illumination wave expanding from the core
-    this.waveR += dt * 3.2;
+    this.waveR += dt * 3.2 * board.live;
     if (this.waveR > 10) this.waveR = 0.8;
 
     for (const m of [this.main, this.soft, this.back]) {
       const u = m.material.uniforms;
-      u.uSignalDensity.value = params.signalDensity;
-      u.uScanX.value = this.scanX;
-      u.uScanStrength.value = params.scanStrength;
+      u.uSignalDensity.value = params.signalDensity * board.light;
+      u.uScanX.value = this.scanPosition;
+      u.uScanStrength.value = this.noScan ? 0 : params.scanStrength * board.live;
       u.uWaveR.value = this.waveR;
-      u.uWave.value = params.wave;
+      // balanced thinking lights the expanding wave too, so there is a bright stroke to see
+      // … and gently: a sharp stroke stands out enough without a bright light
+      u.uWave.value = Math.max(params.wave * board.live, shared.uThick.value) * (this.noScan ? 0.35 : 1);
       u.uFlowDir.value = params.flowDir;
     }
-    this.back.material.uniforms.uScanStrength.value = params.scanStrength * 0.4;
+    this.back.material.uniforms.uScanStrength.value = this.noScan ? 0 : params.scanStrength * 0.4 * board.live;
   }
 
   dispose() {

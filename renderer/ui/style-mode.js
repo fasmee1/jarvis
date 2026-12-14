@@ -1,8 +1,8 @@
-// UI style (hud | calm | bento) and motion (auto | full | reduced) — pure state + <html> attributes.
+// UI style (hud | calm | bento) and motion (auto | full | balanced | reduced) — pure state + <html> attributes.
 // Per-viewer preferences live in localStorage; ui/style-boot.js applies them before first paint.
 
 export const STYLES = ['hud', 'calm', 'bento'];
-export const MOTIONS = ['auto', 'full', 'reduced'];
+export const MOTIONS = ['auto', 'full', 'balanced', 'reduced'];
 
 const listeners = new Set();
 const root = () => document.documentElement;
@@ -34,8 +34,13 @@ export function getMotion() {
 export function motionReduced() {
   const m = getMotion();
   if (m === 'reduced') return true;
-  if (m === 'full') return false;
+  if (m === 'full' || m === 'balanced') return false;
   return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+/** Balanced: the background moves only while JARVIS is thinking (holographic HUD). */
+export function motionBalanced() {
+  return getMotion() === 'balanced';
 }
 
 export function setStyle(style) {
@@ -52,15 +57,19 @@ export function setMotion(motion) {
   emit();
 }
 
-/** cb({ style, reduced }) on every change; called once immediately. Returns an unsubscribe function. */
+/** cb({ style, reduced, balanced }) on every change; called once immediately. Returns an unsubscribe function. */
 export function onStyleChange(cb) {
   listeners.add(cb);
-  cb({ style: getStyle(), reduced: motionReduced() });
+  cb(snapshot());
   return () => listeners.delete(cb);
 }
 
+function snapshot() {
+  return { style: getStyle(), reduced: motionReduced(), balanced: motionBalanced() };
+}
+
 function emit() {
-  const state = { style: getStyle(), reduced: motionReduced() };
+  const state = snapshot();
   for (const cb of listeners) cb(state);
 }
 

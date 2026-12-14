@@ -40,7 +40,7 @@ export function holoMaterial(opts: {
   return new ShaderMaterial({
     vertexShader: opts.vertexShader,
     fragmentShader: opts.fragmentShader,
-    uniforms: { ...introUniforms(), ...opts.uniforms },
+    uniforms: { ...introUniforms(), uHalo: shared.uHalo, uThick: shared.uThick, ...opts.uniforms },
     transparent: true,
     depthTest: false,
     depthWrite: false,

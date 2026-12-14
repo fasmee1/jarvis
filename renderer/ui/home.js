@@ -13,6 +13,8 @@ import { Docking } from './docking.js';
 import { ParticleCore } from './particle-core.js';
 import { Bento, dotFor, BENTO_POINTS } from './bento.js';
 import { STYLES } from './style-mode.js';
+import { designHidden } from './design-state.js';
+import { normQuality, frameStep, nextDue } from './frame-rate.js';
 
 const $ = (id) => document.getElementById(id);
 const R_VIS = 306; // reactor visual radius at scale 1 (stage px), as in ui/stage-viewer.js
@@ -51,7 +53,7 @@ class CoreSwitch {
       this.introPending = false;
       if (this.holo && !this.holo.introDone) this.holo.skipIntro();
     }, { once: true });
-    this.last = { state: 'STANDBY', scale: 1, reduced: false };
+    this.last = { state: 'STANDBY', scale: 1, reduced: false, balanced: false, covered: false, fps: 60 };
     for (const m of ['setState', 'setSignals', 'pulseActivity', 'wake', 'setFollow', 'setNodes', 'flashNode', 'holdNode', 'setHover', 'setDocked', 'resize']) {
       this[m] = (...a) => {
         this.calm[m](...a);
@@ -98,6 +100,13 @@ class CoreSwitch {
   beginBoot(order) { return this.calm.beginBoot(order); }
   endBoot() { this.calm.endBoot(); }
   setReduced(on) { this.last.reduced = !!on; this.calm.setReduced(on); this.hud.setReduced(on); if (this.holo) this.holo.setReduced(on); if (this.particles) this.particles.setReduced(on); }
+  setBalanced(on) { this.last.balanced = !!on; if (this.holo) this.holo.setBalanced(on); this._syncPause(); }
+  setFps(fps) { this.last.fps = fps === 30 ? 30 : 60; if (this.holo) this.holo.setFps(this.last.fps); }
+  /** A full-screen page (settings, diagnostics, …) is over the home screen. */
+  setCovered(on) { this.last.covered = !!on; this._syncPause(); }
+  _syncPause() {
+    if (this.holo) this.holo.setPaused(designHidden(this.last.balanced, this.last.covered, this.holo.introDone));
+  }
   setStyle(style) { this.calm.setStyle(style); }
   use(style) {
     this.active = style === 'hud' ? this.hud : this.calm;
@@ -144,7 +153,7 @@ class CoreSwitch {
       this._loading = false;
       if (this.active !== this.calm || this.holo) return this.holo;
       try {
-        this.holo = createDesignCore(this.designEl, { quality: this.calm.quality, reduced: this.last.reduced, intro: this.introPending });
+        this.holo = createDesignCore(this.designEl, { quality: this.calm.quality, reduced: this.last.reduced, balanced: this.last.balanced, fps: this.last.fps, intro: this.introPending });
       } catch (err) {
         console.warn('[design] WebGL unavailable, keeping the 2D reactor:', err && err.message);
         return null;
@@ -153,6 +162,7 @@ class CoreSwitch {
       this.holo.onLost = () => this._holoOff();
       this.holo.setState(this.last.state);
       this.holo.setMirror(this.badgeCanvas);
+      this._syncPause();
       this.placeOrb(this.last.place || null);
       this.calm.setHolo(true);
       document.getElementById('home').classList.add('design-on');
@@ -217,10 +227,11 @@ export class Home {
   }
 
   setQuality(q) {
-    this.quality = q === 'low' ? 'low' : 'high';
-    document.documentElement.dataset.quality = this.quality;
-    this.core.quality = this.quality;
-    this.grid.quality = this.quality;
+    this.quality = normQuality(q);
+    document.documentElement.dataset.quality = this.quality; // hud.css drops the costly glows by this
+    const draw = this.quality === 'low' ? 'low' : 'high'; // the reactors only know two levels
+    this.core.quality = draw;
+    this.grid.quality = draw;
   }
 
   /** 'hud' | 'calm' | 'bento' (ui/style-mode.js): the reactor and the background redraw in the new look. */
@@ -255,6 +266,16 @@ export class Home {
     this.core.setReduced(on);
   }
 
+  /** Settings: draw the holographic scene at 30 or 60 frames per second. */
+  setFps(fps) {
+    this.core.setFps(fps);
+  }
+
+  /** Motion "balanced": the holographic background moves only while thinking. */
+  setBalanced(on) {
+    this.core.setBalanced(on);
+  }
+
   /**
    * The voice is about to start (tts.js beforeRun). Bento, on screen: the orb starts turning into
    * the mask now and the first word waits this many ms for it. Anything else: 0 (no wait).
@@ -275,6 +296,7 @@ export class Home {
 
   setVisible(v) {
     this.visible = v;
+    this.core.setCovered(!v);
   }
 
   /** Minimized / hidden: stop drawing the reactor (the Floating Orb shows the state). */
@@ -446,8 +468,9 @@ export class Home {
 
   _loop(now) {
     requestAnimationFrame((t) => this._loop(t));
-    const minDt = this.quality === 'low' ? 1000 / 30 : 0;
-    if (now - this._last < minDt) return;
+    const due = nextDue(now, this._due || 0, frameStep(this.quality, this.state, this.speaking));
+    if (due == null) return;
+    this._due = due;
     const dt = Math.min(0.1, (now - this._last) / 1000);
     this._last = now;
     if (!this.visible || this.paused) return;

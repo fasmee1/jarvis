@@ -395,6 +395,10 @@ html[data-style="hud"] body:has(#menu:not([hidden])) #stage { opacity: 0.3; scal
 /* the large radar sweep (a wedge crossing the screen from the top-left to the bottom-right) is removed */
 #radar { display: none; }
 
+/* balanced quality: no glow on the turning layers and the block ring, solid cards */
+html[data-quality="balanced"] .hud-lyr.spin, html[data-quality="balanced"] .blk { filter: none; }
+html[data-style="hud"][data-quality="balanced"] .card .fill { -webkit-backdrop-filter: none; backdrop-filter: none; }
+
 html[data-style="hud"] .core-elapsed { font-family: var(--f-num); font-weight: 700; font-size: 15px; color: var(--teal-hot); text-shadow: 0 0 6px var(--teal); letter-spacing: 0.08em; }
 
 /* small cards carry a longer hint line now: keep it clear of the meter */

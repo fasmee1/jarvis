@@ -17,6 +17,7 @@ uniform vec3 uBright;
 uniform vec3 uWhite;
 uniform vec3 uRed;
 uniform float uGain;
+uniform float uHalo;
 uniform float uReveal;
 
 varying vec2 vPos;
@@ -46,7 +47,7 @@ void main() {
   float core = exp(-pow(d / (hw * 0.5), 2.0));
   float rimIn = exp(-pow((d + hw * 0.78) / (hw * 0.16 + px), 2.0));
   float rimOut = exp(-pow((d - hw * 0.78) / (hw * 0.16 + px), 2.0));
-  float halo = exp(-abs(d) / uGlow) * 0.16;
+  float halo = exp(-abs(d) / uGlow) * 0.16 * uHalo;
 
   float ang = 0.7 + 0.3 * cos(2.0 * (a - 2.35));
   float stri = 0.86 + 0.14 * sin(an * TAU * 96.0 + sin(an * TAU * 5.0) * 2.0);
