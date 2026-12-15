@@ -37,6 +37,11 @@ uniform float uAlertMix;
 uniform vec3 uRed;
 uniform float uGain;
 uniform float uReveal;
+// voice (uMode 0 = none, 1 = loudness fill, 2 = fine ticks); uTurn is the ring's own rotation
+uniform float uMode;
+uniform float uTalk;
+uniform float uVoice;
+uniform float uTurn;
 
 varying vec2 vPos;
 
@@ -58,6 +63,13 @@ void main() {
 
   float mid = 0.5 * (uInner + uOuter);
   float hw = 0.5 * (uOuter - uInner);
+
+  // where this whole dash sits on screen: 0 at the top, growing counter-clockwise
+  float fromTop = 0.0;
+  if (uMode > 0.5) {
+    float centre = ((floor(an * uSegments) + uDuty * 0.5) / uSegments - 0.5) * TAU + uTurn;
+    fromTop = fract(centre / TAU - 0.25);
+  }
   float px = max(fwidth(r), 1e-5);
   float hwE = max(hw, px * 0.6);
   float dr = abs(r - mid);
@@ -118,6 +130,18 @@ void main() {
   // alert: cyan structures dim (mixing cyan→red would read as grey)
   col *= 1.0 - uAlert * (0.35 + uAlertMix * 0.5);
   float I = uIntensity * prof + travel * 1.8 + sweep;
+
+  if (uMode > 0.5 && uMode < 1.5) {
+    // blocks light one after another from the top, as far as the voice is loud
+    float lit = clamp(min(1.0, uVoice * 1.4) * uSegments - floor(fromTop * uSegments), 0.0, 1.0);
+    I = mix(I, I * 0.45 + lit * 1.6, uTalk);
+    col = mix(col, uColor2, lit * uTalk * 0.35);
+  } else if (uMode > 1.5) {
+    // the fine ticks light up from the top, in step with the block ring
+    float lit = clamp(min(1.0, uVoice * 1.4) * uSegments - floor(fromTop * uSegments), 0.0, 1.0);
+    I = mix(I, I * 0.6 + lit * 2.6, uTalk);
+    col = mix(col, vec3(1.0), lit * uTalk * 0.5);
+  }
 
   vec2 rv = revealMask(revealTurn, uReveal);
   I += rv.y * 2.5;

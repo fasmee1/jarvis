@@ -349,8 +349,16 @@ export class Docking {
       c.noLeader = true;
       c.el.classList.add('floating');
     }
+    // calm: the box opens a bit slower, so its unfolding can be seen
+    s.tl.timeScale(!dock && this._sci() ? 0.6 : 1);
+    c.el.classList.remove('sci-open');
     if (dock) s.tl.play();
     else s.tl.reverse();
+  }
+
+  /** Calm style cards are sci-fi boxes: they open from a line of light. */
+  _sci() {
+    return document.documentElement.dataset.style === 'calm';
   }
 
   _settled(id, docked) {
@@ -435,14 +443,21 @@ export class Docking {
       dot.setAttribute('cy', q.y.toFixed(1));
     };
 
+    const sci = this._sci();
     tl.set(el, { pointerEvents: 'none' }, 0)
-      // 1. content fades while the card eases to 0.96 (0.12 s)
       .to(content, { opacity: 0, duration: 0.15 }, 0)
-      .to(c.dot, { opacity: 0, duration: 0.15 }, 0)
-      .to(shell, { scale: 0.96, duration: 0.12, transformOrigin: origin }, 0)
-      // 2. then fades and scales down to nothing at the connector anchor
-      .to(shell, { scale: 0, opacity: 0, duration: 0.2, ease: 'power2.in', transformOrigin: origin }, 0.1)
-      .fromTo(dot, { opacity: 0 }, { opacity: 1, duration: 0.08, onStart: place, immediateRender: false }, 0.24)
+      .to(c.dot, { opacity: 0, duration: 0.15 }, 0);
+    if (sci) {
+      // 1-2. the box flattens to a line, then the line pulls in (reopen: line first, then the box unfolds)
+      tl.to(shell, { scaleY: 0.015, duration: 0.14, ease: 'power2.inOut', transformOrigin: '50% 50%' }, 0.08)
+        .to(shell, { scaleX: 0, duration: 0.1, ease: 'power2.in', transformOrigin: '50% 50%' }, 0.22);
+    } else {
+      // 1. content fades while the card eases to 0.96 (0.12 s)
+      tl.to(shell, { scale: 0.96, duration: 0.12, transformOrigin: origin }, 0)
+        // 2. then fades and scales down to nothing at the connector anchor
+        .to(shell, { scale: 0, opacity: 0, duration: 0.2, ease: 'power2.in', transformOrigin: origin }, 0.1);
+    }
+    tl.fromTo(dot, { opacity: 0 }, { opacity: 1, duration: 0.08, onStart: place, immediateRender: false }, 0.24)
       .set(el, { visibility: 'hidden' }, 0.31)
       // 3. a small dot travels along the line into the node; the line retracts behind it (0.3 s)
       .fromTo(P, { p: 0 }, { p: 1, duration: 0.3, ease: 'power2.inOut', onUpdate: place, immediateRender: false }, 0.3)
@@ -459,6 +474,8 @@ export class Docking {
     cue(0.2, () => sfx.dockWhoosh(pan(), 0.4), null);
     cue(0.6, () => sfx.dockHit(), () => sfx.undockWhoosh(pan(), 0.4));
     cue(0.05, null, () => sfx.panelBlip(idx, pan()));
+    // the box is open: a scan bar runs down it and the text flickers on (calm.css)
+    if (sci) cue(0.12, null, () => el.classList.add('sci-open'));
     return tl;
   }
 
@@ -622,6 +639,7 @@ export class Docking {
     const anyOpen = [...this.st.values()].some((x) => !x.target);
     this.allBtn.textContent = anyOpen ? 'ปิดการ์ดทั้งหมด' : 'เปิดการ์ดทั้งหมด';
     this.allBtn.hidden = this.st.size === 0;
+    document.getElementById('home').classList.toggle('cards-open', anyOpen); // blurs the backdrop
     this.allBtn.setAttribute('aria-label', anyOpen ? 'ปิดการ์ดทั้งหมด เก็บเข้าแกนกลาง' : 'เปิดการ์ดทั้งหมดอีกครั้ง');
     for (const fn of this.listeners) fn();
   }

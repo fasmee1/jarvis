@@ -58,6 +58,15 @@ test('pc agent: looks first, maps screenshot points to the screen, sends a scree
   assert.strictEqual(stopped, 1, 'JARVIS comes back');
 });
 
+test('pc agent: the frame is asked for on look and on keyboard-only actions', async () => {
+  let steps = 0;
+  const a = new PcAgent({ driver: fakeDriver(), settle: 0, onStep: () => steps++ });
+  await a.call({ op: 'look' });
+  await a.call({ op: 'do', action: 'key', key: 'enter' });
+  await a.call({ op: 'do', action: 'type', text: 'a' });
+  assert.strictEqual(steps, 3);
+});
+
 test('pc agent: the user moving the mouse stops control for the rest of the task', async () => {
   const d = fakeDriver();
   let stopped = 0;

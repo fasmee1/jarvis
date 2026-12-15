@@ -1,6 +1,6 @@
 /* Frame + status chip drawn over the screen / Chrome window JARVIS is driving. Transparent and click-through. */
 :root {
-  --work: #3fb8ff; --wait: #ffb02e; --done: #3ddc97;
+  --work: #2fdede; --wait: #ffb02e; --done: #3ddc97;
   --glow: var(--work);
 }
 html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; font-family: 'IBM Plex Sans Thai', 'IBM Plex Sans Thai Looped', system-ui, sans-serif; }
@@ -10,31 +10,79 @@ html, body { margin: 0; height: 100%; background: transparent; overflow: hidden;
 #root[data-state="wait"] { --glow: var(--wait); }
 #root[data-state="done"] { --glow: var(--done); }
 
+/* camera-mode frame (ui/camera.css): cyan parts follow the state colour */
 .frame {
-  position: absolute; left: 0; top: 0; width: 100%; height: 100%; box-sizing: border-box; border: 2px solid var(--glow); border-radius: 8px;
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--glow) 40%, transparent), 0 0 18px 2px color-mix(in srgb, var(--glow) 50%, transparent), inset 0 0 22px color-mix(in srgb, var(--glow) 24%, transparent);
+  position: absolute; left: 0; top: 0; width: 100%; height: 100%; box-sizing: border-box; border: 3px solid var(--glow); border-radius: 6px;
+  box-shadow: inset 0 0 26px color-mix(in srgb, var(--glow) 45%, transparent);
   transition: border-color .4s, box-shadow .4s;
 }
-#root[data-state="work"] .frame { animation: breathe 2.6s ease-in-out infinite; }
-#root[data-state="wait"] .frame { animation: breathe 1.2s ease-in-out infinite; }
+/* shadow of light from all four edges, fading toward the middle */
+.frame::before {
+  content: ''; position: absolute; inset: 0;
+  background:
+    linear-gradient(to right, color-mix(in srgb, var(--glow) 55%, transparent), color-mix(in srgb, var(--glow) 20%, transparent) 40%, transparent) left / 110px 100% no-repeat,
+    linear-gradient(to left, color-mix(in srgb, var(--glow) 55%, transparent), color-mix(in srgb, var(--glow) 20%, transparent) 40%, transparent) right / 110px 100% no-repeat,
+    linear-gradient(to bottom, color-mix(in srgb, var(--glow) 55%, transparent), color-mix(in srgb, var(--glow) 20%, transparent) 40%, transparent) top / 100% 110px no-repeat,
+    linear-gradient(to top, color-mix(in srgb, var(--glow) 55%, transparent), color-mix(in srgb, var(--glow) 20%, transparent) 40%, transparent) bottom / 100% 110px no-repeat;
+}
+.frame svg { position: absolute; overflow: visible; fill: none; }
+.cvh-c { stroke: var(--glow); stroke-width: 4.5; filter: drop-shadow(0 0 5px var(--glow)); }
+.cvh-w { stroke: #e8ffff; stroke-width: 5; filter: drop-shadow(0 0 5px #a4ffff); }
+.cvh-t { stroke: color-mix(in srgb, var(--glow) 70%, transparent); stroke-width: 1.5; stroke-dasharray: 14 5; }
+.cvh-red { stroke: #ff1028; stroke-width: 3; filter: drop-shadow(0 0 4px #ff1028); }
+.cvh-redf { fill: #ff1028; filter: drop-shadow(0 0 4px #ff1028); }
+.cvh-wf { fill: #e8ffff; filter: drop-shadow(0 0 4px #a4ffff); }
+.cvh-tl { left: 6px; top: 6px; }
+.cvh-tr { right: 6px; top: 6px; transform: scaleX(-1); }
+.cvh-bl { left: 6px; bottom: 6px; transform: scaleY(-1); }
+.cvh-br { right: 6px; bottom: 6px; transform: scale(-1); }
+.cvh-rail { top: calc(50% - 150px); }
+.cvh-rail.cvh-l { left: 8px; }
+.cvh-rail.cvh-r { right: 8px; transform: scaleX(-1); }
+.cvh-notch { left: calc(50% - 160px); }
+.cvh-notch.cvh-top { top: 4px; }
+.cvh-notch.cvh-bottom { bottom: 4px; transform: scaleY(-1); }
+#root[data-state="work"] .frame { animation: frame-breathe 2.6s ease-in-out infinite; }
+#root[data-state="wait"] .frame { animation: frame-breathe 1.2s ease-in-out infinite; }
 
 /* top-right corner of the screen (left of the window buttons, so they stay uncovered); top centre when JARVIS stepped aside */
 .chip {
-  position: absolute; top: 8px; right: 168px; max-width: calc(100% - 360px); height: 32px; padding: 0 14px 0 8px;
-  display: flex; align-items: center; gap: 8px; border-radius: 999px; white-space: nowrap;
-  background: rgba(12, 17, 27, .9); color: #e8eef9; font-size: 13px; line-height: 1;
-  border: 1px solid color-mix(in srgb, var(--glow) 65%, transparent);
-  box-shadow: 0 0 14px color-mix(in srgb, var(--glow) 35%, transparent);
-  transition: border-color .4s, box-shadow .4s;
+  position: absolute; top: 8px; right: 168px; max-width: calc(100% - 360px); height: 32px; padding: 0 16px; isolation: isolate;
+  display: flex; align-items: center; gap: 8px; white-space: nowrap; color: #e8ffff; font-size: 13px; line-height: 1;
+  filter: drop-shadow(0 0 5px color-mix(in srgb, var(--glow) 60%, transparent));
 }
 #root[data-chip="center"] .chip { right: auto; left: 50%; transform: translateX(-50%); }
-.chip .logo { width: 22px; height: 22px; flex: none; fill: var(--glow); filter: drop-shadow(0 0 4px color-mix(in srgb, var(--glow) 75%, transparent)); transition: fill .4s; }
+#root[data-chip="center"] .cvh-top { display: none; } /* the status chip sits there */
+/* cut corners like the frame: ::before is the outline, ::after the dark fill 1.5px inside it */
+.chip::before, .chip::after {
+  content: ''; position: absolute; z-index: -1; inset: 0; background: var(--glow); transition: background .4s;
+  clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+}
+.chip::after { inset: 1.5px; background: linear-gradient(#0a2228, #02080b); }
+/* a white stroke on the top edge and a red tick on the bottom, as on the frame corners */
+.chip b::before, .chip b::after { content: ''; position: absolute; height: 3px; }
+.chip b::before { left: 18px; top: -1px; width: 26px; background: #e8ffff; }
+.chip b::after { right: 18px; bottom: -1px; width: 14px; background: #ff1028; }
 .chip b { color: var(--glow); font-weight: 600; transition: color .4s; }
 .chip #text { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.chip .dot { width: 7px; height: 7px; border-radius: 50%; flex: none; background: var(--glow); box-shadow: 0 0 8px var(--glow); }
+.chip .dot { width: 7px; height: 7px; flex: none; background: var(--glow); box-shadow: 0 0 8px var(--glow); }
 #root[data-state="work"] .dot { animation: breathe 1.1s ease-in-out infinite; }
 #root[data-state="wait"] .dot { animation: breathe .6s ease-in-out infinite; }
-#root[data-state="work"] .logo { animation: breathe 2.6s ease-in-out infinite; }
+
+/* JARVIS's reply, bottom centre: outside #root, so it stays readable after the frame has gone */
+.cap {
+  position: absolute; bottom: 52px; left: 50%; transform: translateX(-50%); isolation: isolate;
+  box-sizing: border-box; width: max-content; max-width: min(820px, calc(100% - 200px)); padding: 9px 20px;
+  color: #e8ffff; font-size: 17px; font-weight: 400; line-height: 1.55; text-align: center; pointer-events: none;
+  filter: drop-shadow(0 0 4px color-mix(in srgb, var(--work) 30%, transparent));
+}
+.cap[hidden] { display: none; }
+.cap::before, .cap::after {
+  content: ''; position: absolute; z-index: -1; inset: 0; background: var(--work);
+  clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+}
+.cap::after { inset: 1px; background: rgba(2, 10, 14, .86); }
+.cap span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 6; overflow: hidden; white-space: pre-line; overflow-wrap: anywhere; }
 
 /* JARVIS's own pointer: glides to each point it acts on, with a ripple */
 .ptr { position: absolute; left: 0; top: 0; transform: translate(-100px, -100px); transition: transform .28s cubic-bezier(.22, 1, .36, 1); }
@@ -45,5 +93,6 @@ html, body { margin: 0; height: 100%; background: transparent; overflow: hidden;
 .ptr.tap::before { animation: tap .6s ease-out .28s; }
 @keyframes tap { from { opacity: .9; transform: scale(.4); } to { opacity: 0; transform: scale(1.6); } }
 
+@keyframes frame-breathe { 0%, 100% { opacity: .85; } 50% { opacity: 1; } }
 @keyframes breathe { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }

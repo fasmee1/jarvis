@@ -64,6 +64,7 @@ const { Sketchfab } = require('./lib/model3d/sketchfab');
 const { ImageTo3d } = require('./lib/model3d/image-to-3d');
 const { OrbWindow, ORB_PRELOAD } = require('./lib/orb/orb-window');
 const { OverlayWindow } = require('./lib/web/overlay-window');
+const { ReplyCaption } = require('./lib/web/caption');
 const { OverlayController, framedWebCall, trackDesktopControl } = require('./lib/web/overlay');
 const { ApprovalWindow, APPROVAL_PRELOAD } = require('./lib/approval-window');
 
@@ -75,6 +76,16 @@ const SERVED_DIRS = ['renderer', path.join('node_modules', '@mediapipe', 'tasks-
 // Dev aid: JARVIS_USER_DATA=<dir> runs with a separate profile (own settings,
 // own single-instance lock) next to a normally running JARVIS.
 if (process.env.JARVIS_USER_DATA) app.setPath('userData', process.env.JARVIS_USER_DATA);
+
+// A second launch must leave before Chromium opens the disk/GPU caches that the
+// running instance holds (else "Unable to move the cache: Access is denied").
+// The running instance gets 'second-instance' and comes to the front.
+const gotInstanceLock = app.requestSingleInstanceLock();
+if (!gotInstanceLock) {
+  app.commandLine.appendSwitch('disable-gpu-shader-disk-cache');
+  app.commandLine.appendSwitch('disk-cache-size', '1');
+  app.exit(0);
+}
 
 // Dev aid (hands-free tests): JARVIS_FAKE_AUDIO=<file.wav> replaces the microphone
 // with that WAV, looping; JARVIS_METRICS=<file> logs per-process CPU every 2 s.
@@ -167,11 +178,11 @@ const googleToolsCall = (req) => (googleApi ? googleApi.handle(req) : Promise.re
 let webAgent = null; // what Claude's web tools do: the JARVIS browser or real Chrome (created once the browser exists)
 let chrome = null; // real Chrome with its own profile, for tasks that need an account
 let overlay = null; // frame + status chip while Claude drives the screen or Chrome (lib/web/overlay.js)
-let overlayAside = false; // JARVIS's window was open when the work began: it stepped aside, the orb waits in the corner, the status is at top centre
+let replyCaption = null; // JARVIS's reply on screen while it controls the computer (lib/web/caption.js)
+let overlayAside = false; // JARVIS's window was open when the work began: it stepped aside, the orb waits in the corner
 // Computer control (mcp__jarvis__pc_*): while JARVIS uses the mouse and keyboard its window gets out of the
-// way and the orb waits in the bottom-right corner; afterwards both come back.
+// way and the orb is hidden; afterwards the window stays minimized and the desktop orb comes back.
 const pcDriver = new PcDriver();
-let pcAside = false;
 const PC_STOP_KEY = 'Control+Alt+End'; // stops computer control while JARVIS uses its own pointer
 const PC_ACT_TEXT = { click: 'กำลังคลิก', double_click: 'กำลังดับเบิลคลิก', right_click: 'กำลังคลิกขวา', move: 'กำลังชี้', drag: 'กำลังลาก', scroll: 'กำลังเลื่อน' };
 const pcAgent = new PcAgent({
@@ -184,6 +195,7 @@ const pcAgent = new PcAgent({
     overlay.pointer(d);
     overlay.begin(`${PC_ACT_TEXT[p.action] || 'กำลังทำงาน'} · Ctrl+Alt+End หยุด`, 'desktop');
   },
+  onStep: () => { if (overlay) overlay.begin('กำลังควบคุมหน้าจอ · Ctrl+Alt+End หยุด', 'desktop'); },
   onStart: () => {
     try {
       if (settings && settings.get().pcOwnPointer) {
@@ -193,14 +205,14 @@ const pcAgent = new PcAgent({
         });
       }
     } catch { /* the key is taken: the stop still works by voice / the stop button */ }
-    pcAside = !!win && !win.isDestroyed() && win.isVisible() && !win.isMinimized();
     if (win && !win.isDestroyed()) {
       if (win.isFullScreen()) win.setFullScreen(false);
       win.minimize();
     }
-    if (orb) {
-      orb.show({ force: true });
-      orb.park(screen.getPrimaryDisplay().workArea, 'right');
+    // the orb hides: the frame says JARVIS is at work, and its reply is written at the bottom of the screen
+    if (replyCaption && settings.get().webOverlay) {
+      replyCaption.start();
+      if (orb) orb.suppress(true);
     }
   },
   onStop: () => {
@@ -209,9 +221,8 @@ const pcAgent = new PcAgent({
       overlay.pointer(null);
       if (overlay.source === 'desktop') overlay.end();
     }
-    if (orb) orb.unpark();
-    if (pcAside) restoreMain();
-    pcAside = false;
+    if (replyCaption) replyCaption.stop(); // the reply stays at the bottom for a while
+    if (orb) orb.suppress(false); // the orb is back as soon as control ends
   },
 });
 const pcToolsCall = (req) => pcAgent.call(req);
@@ -230,9 +241,10 @@ let cameraAutoStart = process.argv.includes('--camera-on');
 // --boot comes from scripts/boot/boot-shell.vbs: recap the last chat once, not on reload
 let bootLaunch = process.argv.includes('--boot');
 
-if (!app.requestSingleInstanceLock()) {
-  app.quit();
-} else {
+// Own taskbar identity: otherwise Windows groups the window with electron.exe and shows its atom icon.
+if (process.platform === 'win32') app.setAppUserModelId('com.mee.jarvis');
+
+if (gotInstanceLock) {
   app.on('second-instance', (_event, argv) => {
     if (win) {
       restoreMain();
@@ -253,6 +265,7 @@ function createWindow() {
     minHeight: 700,
     backgroundColor: '#01060D',
     title: 'Mee JARVIS',
+    icon: path.join(APP_ROOT, 'assets', 'app-icon.png'),
     autoHideMenuBar: true,
     frame: false,
     fullscreen: !process.env.JARVIS_WIN_SIZE, // dev aid: JARVIS_WIN_SIZE=1500x940 → windowed at that size
@@ -1060,7 +1073,9 @@ function registerIpc() {
     }
     if (mainCrashed) return { ok: true };
     const hadResult = !!orb.state.result;
-    orb.setState(out);
+    if (replyCaption) replyCaption.update(out);
+    // while the reply is at the bottom of the screen the orb does not open a bubble with the same text
+    orb.setState(replyCaption && replyCaption.active && out.reply ? { ...out, reply: '' } : out);
     // "เปิดหน้าต่างอัตโนมัติเมื่อมีผลลัพธ์"
     if (out.result && !hadResult && orb.visible && settings.get().orbAutoOpenResults) {
       restoreMain();
@@ -1793,8 +1808,10 @@ app.whenReady().then(async () => {
     try { return await askInChrome(p); } finally { if (overlay) overlay.resume('กำลังทำงาน'); }
   };
   const speed = () => settings.get().webSpeed;
+  const overlayView = new OverlayWindow({ url: `${APP_ORIGIN}/renderer/overlay/overlay.html`, chipPos: () => (overlayAside ? 'center' : 'right') });
+  replyCaption = new ReplyCaption({ view: overlayView });
   overlay = new OverlayController({
-    view: new OverlayWindow({ url: `${APP_ORIGIN}/renderer/overlay/overlay.html`, chipPos: () => (overlayAside ? 'center' : 'right') }),
+    view: overlayView,
     getBounds: async (source) => {
       if (source === 'desktop') {
         // Claude moves the mouse: the screen where the cursor is, without the taskbar

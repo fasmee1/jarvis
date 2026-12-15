@@ -8,18 +8,31 @@ import type { FrameContext, Updatable } from '../systems/AnimationManager';
 const BASE_RADIUS = 2.6;
 /** Markers travel a bit further than the dashed ring so the breathing reads clearly. */
 const RADIUS_SWING = BREATH_AMPLITUDE * 1.7;
-/** Orbit speed (rad/s) before the state's rotation multiplier. */
-const ORBIT_SPEED = 0.18;
+/** Beats per second for each rad/s of the state's breath rate (idle: about 2 s a beat). */
+const BEAT_RATE = 0.48;
+/** Turn per beat: 45°, so the needles stop on the cross and on the diagonals in turn. */
+const STEP = Math.PI / 4;
+
+/** 0 → 1 between a and b, eased, flat outside (a servo move). */
+function move(f: number, a: number, b: number) {
+  const k = Math.min(1, Math.max(0, (f - a) / (b - a)));
+  return k * k * (3 - 2 * k);
+}
 
 /**
  * The four bright white needles (top, bottom, left, right). They breathe in
- * and out on the same rhythm as the outer dashed ring and slowly orbit the orb.
+ * and out with the outer dashed ring in robot-like beats: turn one step, stop,
+ * reach out (aligned), hold, pull back.
  */
 export class OrbitMarkers implements Updatable {
   readonly group = new Group();
   readonly field: IndicatorField;
   /** Current orbit angle (radians, world space). */
   angle = 0;
+  /** How far out the ring and needles are, -1 (in) .. 1 (out). */
+  reach = -1;
+  /** Beats since start; the fraction is the position inside the current beat. */
+  private beats = 0;
   /** Radius multiplier (the boot intro launches the needles from the centre). */
   radiusScale = 1;
 
@@ -50,11 +63,15 @@ export class OrbitMarkers implements Updatable {
     }
   }
 
-  update({ dt, params, breath }: FrameContext) {
-    this.angle += dt * ORBIT_SPEED * params.rotation;
-    this.layout(breath);
+  update({ dt, params }: FrameContext) {
+    if (params.rotation > 0) this.beats += dt * params.breathRate * BEAT_RATE;
+    const n = Math.floor(this.beats);
+    const f = this.beats - n;
+    this.angle = ((n + move(f, 0, 0.22)) % 8) * STEP;
+    this.reach = (2 * (move(f, 0.3, 0.45) - move(f, 0.82, 0.97)) - 1) * params.breathDepth;
+    this.layout(this.reach);
     // a touch brighter at full inhale
-    this.field.mesh.material.uniforms.uOpacity.value = 0.82 + 0.18 * (breath * 0.5 + 0.5);
+    this.field.mesh.material.uniforms.uOpacity.value = 0.82 + 0.18 * (this.reach * 0.5 + 0.5);
   }
 
   dispose() {

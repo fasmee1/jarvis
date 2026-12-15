@@ -62,13 +62,12 @@ test('style mode: balanced motion keeps the background still unless thinking', a
 test('style mode: the lighter drawing applies to balanced motion only', async () => {
   const { designFrameStep, balancedQuality } = await import('../renderer/ui/design-state.js');
   for (const s of ['IDLE', 'LISTENING', 'THINKING', 'SPEAKING', 'PROCESSING', 'ERROR']) assert.equal(designFrameStep(false, s), 0, s);
-  assert.equal(designFrameStep(true, 'IDLE'), 1000 / 30);
-  for (const s of ['LISTENING', 'THINKING', 'SPEAKING', 'PROCESSING']) assert.equal(designFrameStep(true, s), 1000 / 60, s);
+  for (const s of ['IDLE', 'LISTENING', 'THINKING', 'SPEAKING', 'PROCESSING']) assert.equal(designFrameStep(true, s), 1000 / 60, s);
   assert.equal(designFrameStep(true, 'IDLE', false), 0); // boot intro plays in full
   assert.equal(designFrameStep(true, 'IDLE', true, true), 1000 / 60); // the orb is moving (chat popup)
   const high = { name: 'high', maxPixelRatio: 1.5, msaa: 4, bloomScale: 1 };
   assert.equal(balancedQuality(high, false), high);
-  assert.deepEqual(balancedQuality(high, true), { ...high, msaa: 0, glow: false, chroma: 0, grain: 0, exposure: 1.4 });
+  assert.deepEqual(balancedQuality(high, true), { ...high, msaa: 0, chroma: 0, grain: 0 });
 });
 
 test('style mode: the design stops behind a full-screen page in balanced motion only', async () => {

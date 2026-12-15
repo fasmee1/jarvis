@@ -7,6 +7,7 @@ uniform float uVignette;
 uniform float uGrain;
 uniform float uExposure;
 uniform vec2 uRes;
+uniform vec2 uCrop;    // share of the full frame being drawn (1 = all of it; less for the small orb)
 uniform float uBlur;    // 0..1 soft board outside the orb (motion "balanced")
 uniform float uBlurPx;  // blur radius, buffer px
 uniform vec2 uView;     // world size of the view at z = 0
@@ -18,9 +19,9 @@ varying vec2 vUv;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 
 void main() {
-  vec2 c = vUv - 0.5;
+  vec2 c = (vUv - 0.5) * uCrop;
   float d = length(c);
-  vec2 off = c * uChroma * d;
+  vec2 off = c * uChroma * d / uCrop;
   vec3 col;
   col.r = texture2D(tDiffuse, vUv + off).r;
   col.g = texture2D(tDiffuse, vUv).g;

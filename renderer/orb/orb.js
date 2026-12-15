@@ -129,6 +129,11 @@ let holoLoading = false;
 let orbSize = 88;
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+// the main window's motion setting (same origin, shared storage): orb.css shows the outer glow only for "balanced"
+const syncMotion = () => { document.documentElement.dataset.motion = localStorage.getItem('jarvis.motion') || 'auto'; };
+window.addEventListener('storage', syncMotion);
+syncMotion();
+
 function holoRunning() { return !!holo && shown && !O.classList.contains('faded'); }
 function syncHolo() {
   if (!holo) return;
@@ -396,6 +401,7 @@ orb.on('orb:level', (v) => {
 orb.on('orb:config', (c) => {
   document.documentElement.style.setProperty('--s', `${c.size}px`);
   orbSize = c.size;
+  $('holo').style.setProperty('--holo-k', String((c.size * 1.44) / 400)); // 400px canvas → 1.44 of the orb (orb.css), needles stay inside the disc
   requestAnimationFrame(placePts); // after the CSS size applies
   autoFade = !!c.autoFade;
   refreshFade();

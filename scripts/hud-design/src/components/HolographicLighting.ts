@@ -57,7 +57,7 @@ export class HolographicLighting implements Updatable {
   bloom!: UnrealBloomPass;
   grade!: ShaderPass;
   private size = new Vector2(1, 1);
-  private bloomScale = 1;
+  bloomScale = 1;
   private exposure = EXPOSURE;
   /** Set every frame by the engine: soften the board (0 / 1) and where the sharp ring is. */
   blurTarget = 0;
@@ -170,6 +170,7 @@ export class HolographicLighting implements Updatable {
         uVignette: { value: 0.7 },
         uGrain: { value: grain },
         uRes: { value: new Vector2(w, h) },
+        uCrop: { value: new Vector2(1, 1) },
         uBlur: { value: this.blur },
         uBlurPx: { value: 3 * pixelRatio },
         uView: { value: new Vector2(19.2, 10.8) },

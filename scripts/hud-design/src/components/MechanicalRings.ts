@@ -23,8 +23,10 @@ export class MechanicalRings implements Updatable {
   readonly named = new Map<string, RingMesh>();
   readonly fields: { field: IndicatorField; group: Group; spin: number }[] = [];
   private outerScanPhase = 0;
-  /** World angle of the orbiting markers; dashes under them fade out. */
-  private markerAngle: (() => number) | null = null;
+  /** Voice level for the block ring and ticks: rises fast, falls a little slower. */
+  private voice = 0;
+  /** The orbiting markers: dashes under them fade out, and the dashed ring moves with them. */
+  private markers: { angle: number; reach: number } | null = null;
 
   constructor() {
     const cyan = hueColor('cyan');
@@ -38,13 +40,13 @@ export class MechanicalRings implements Updatable {
       { inner: 0.8, outer: 0.84, color: cyan, intensity: 0.6, segments: 24, duty: 0.08, spin: -0.07, z: 0.4 },
       { inner: 0.935, outer: 0.946, color: cyan, intensity: 0.75, spin: 0.04, segments: 3, duty: 0.9, z: 0.38 },
       { inner: 1.01, outer: 1.02, color: teal, intensity: 2.2, segments: 6, duty: 0.92, spin: -0.03, z: 0.36 },
-      { inner: 1.06, outer: 1.1, color: cyan, intensity: 0.35, segments: 72, duty: 0.5, segVar: 1, spin: 0.09, z: 0.36 },
+      { inner: 1.06, outer: 1.1, color: cyan, intensity: 0.35, segments: 72, duty: 0.5, segVar: 1, spin: 0.09, z: 0.36, key: 'blocks' },
       { inner: 0.95, outer: 1.15, color: teal, intensity: 0.55, profile: 1, spin: 0, z: 0.34, key: 'innerGlow' },
     ];
 
     const layer4: Spec[] = [
       { inner: 1.37, outer: 1.53, color: white, intensity: 0.95, segments: 180, duty: 0.32, arcs: 5, arcDuty: 0.4, arcPhase: 0.1, spin: 0.05, z: 0.18, key: 'calA' },
-      { inner: 1.39, outer: 1.46, color: bright, intensity: 0.7, segments: 180, duty: 0.3, arcs: 7, arcDuty: 0.22, arcPhase: 0.5, spin: -0.08, z: 0.18 },
+      { inner: 1.39, outer: 1.46, color: bright, intensity: 0.7, segments: 180, duty: 0.3, arcs: 7, arcDuty: 0.22, arcPhase: 0.5, spin: -0.08, z: 0.18, key: 'calB' },
       { inner: 1.355, outer: 1.363, color: cyan, intensity: 0.55, spin: 0.0, z: 0.17 },
       { inner: 1.58, outer: 1.592, color: cyan, intensity: 0.65, segments: 3, duty: 0.78, spin: -0.04, z: 0.16, travel: 0.8, travelSpeed: 0.12, travelCount: 3, travelLen: 14 },
       { inner: 1.65, outer: 1.665, color: white, intensity: 0.5, segments: 64, duty: 0.12, arcs: 3, arcDuty: 0.3, spin: 0.11, z: 0.15, segFlicker: 2 },
@@ -90,8 +92,8 @@ export class MechanicalRings implements Updatable {
   }
 
   /** Dashes of the outer ring disappear wherever these markers are. */
-  linkMarkers(getAngle: () => number) {
-    this.markerAngle = getAngle;
+  linkMarkers(markers: { angle: number; reach: number }) {
+    this.markers = markers;
   }
 
   private addField(items: Indicator[], spin: number, z: number) {
@@ -103,7 +105,7 @@ export class MechanicalRings implements Updatable {
     this.fields.push({ field, group, spin });
   }
 
-  update({ dt, params, breath, audio }: FrameContext) {
+  update({ dt, params, audio }: FrameContext) {
     const rot = params.rotation;
     for (const r of this.rings) r.rotation.z += dt * r.userData.spin * rot;
     for (const f of this.fields) f.group.rotation.z += dt * f.spin * rot;
@@ -115,7 +117,7 @@ export class MechanicalRings implements Updatable {
     os.material.uniforms.uSweepAngle.value = this.outerScanPhase;
 
     const dashed = this.named.get('dashed')!;
-    if (this.markerAngle) {
+    if (this.markers) {
       // The dashed ring turns WITH the markers (same direction, same speed), so
       // the same four dashes stay hidden and each marker sits centred on its gap.
       const u = dashed.material.uniforms;
@@ -123,12 +125,25 @@ export class MechanicalRings implements Updatable {
       const duty = u.uDuty.value as number;
       // local angle of a dash centre (dash #n/2 sits just past angle 0)
       const dashCentre = ((Math.floor(n / 2) + duty / 2) / n - 0.5) * Math.PI * 2;
-      dashed.rotation.z = this.markerAngle() - dashCentre;
+      dashed.rotation.z = this.markers.angle - dashCentre;
       u.uHide.value = 1;
       u.uHideAngle.value = dashCentre;
     }
-    // the orb's outer dashed ring breathes (shared rhythm with the orbit markers)
-    dashed.scale.setScalar(1 + BREATH_AMPLITUDE * breath + audio.level * params.audioReactivity * 0.03);
+    // LISTENING / SPEAKING, as on the HUD style: the block ring fills with the loudness (mode 1)
+    // and the fine ticks light up with it, same length (mode 2). Idle, both look as before.
+    const level = Math.min(1, audio.level * params.audioReactivity);
+    this.voice += (level - this.voice) * (1 - Math.exp(-dt * (level > this.voice ? 20 : 7)));
+    for (const [key, mode] of [['blocks', 1], ['calA', 2], ['calB', 2]] as const) {
+      const ring = this.named.get(key)!;
+      const u = ring.material.uniforms;
+      u.uMode.value = mode;
+      u.uTalk.value = params.waveform;
+      u.uVoice.value = this.voice;
+      u.uTurn.value = ring.rotation.z;
+    }
+
+    // the orb's outer dashed ring moves in and out on the markers' beat
+    dashed.scale.setScalar(1 + BREATH_AMPLITUDE * (this.markers?.reach ?? 0) + audio.level * params.audioReactivity * 0.03);
     dashed.material.uniforms.uTravel.value = 0.9 + params.outerScan * 1.2 + params.activity * 0.4;
 
     const band = this.named.get('band')!;

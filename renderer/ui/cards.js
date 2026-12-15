@@ -103,6 +103,43 @@ export function drawFrame(svg, W0, H0, cut, { size = CUT, pad = 6, arm = ARM } =
   svg.querySelector('.acc-br').replaceChildren(svgEl('path', { d: L([P(w, hh - br - ay), P(w, hh - br), P(w - br, hh), P(w - br - ax, hh)]) }));
 }
 
+// calm style: deep chamfers top-left + bottom-right, small ones on the other two
+const SCI_CUT = { tl: 18, tr: 7, br: 18, bl: 7 };
+
+/**
+ * Calm card border, a sci-fi box: chamfered outline, a second line inside it,
+ * lit brackets on the deep corners, a tab on the top edge, side rails and hatching.
+ */
+export function drawSciFrame(svg, w, hh, pad = 6) {
+  svg.setAttribute('viewBox', `0 0 ${w + pad * 2} ${hh + pad * 2}`);
+  if (!svg.querySelector('.base')) {
+    const part = (cls) => svgEl('path', { class: cls });
+    svg.replaceChildren(part('base'), svgEl('g', { class: 'acc' }), part('sci-in'), part('sci-solid'), part('sci-hatch'));
+    svg.querySelector('.acc').append(part('sci-brk'));
+  }
+  const { tl, tr, br, bl } = SCI_CUT;
+  const f = (n) => (n + pad).toFixed(1);
+  const L = (pts, close) => 'M' + pts.map((p) => `${f(p[0])} ${f(p[1])}`).join(' L') + (close ? ' Z' : '');
+  const box = (i, k) => [
+    [i + tl * k, i], [w - i - tr * k, i], [w - i, i + tr * k], [w - i, hh - i - br * k],
+    [w - i - br * k, hh - i], [i + bl * k, hh - i], [i, hh - i - bl * k], [i, i + tl * k],
+  ];
+  const set = (cls, d) => svg.querySelector(cls).setAttribute('d', d);
+  set('.base', L(box(0.75, 1), true));
+  set('.sci-in', L(box(5, 0.75), true));
+  const arm = Math.min(26, hh * 0.22);
+  set('.sci-brk', L([[0.75, tl + arm], [0.75, tl], [tl, 0.75], [tl + arm * 1.6, 0.75]])
+    + L([[w - 0.75, hh - br - arm], [w - 0.75, hh - br], [w - br, hh - 0.75], [w - br - arm * 1.6, hh - 0.75]]));
+  const a = w * 0.58, len = Math.min(56, w * 0.2), rail = hh * 0.2, mid = hh * 0.5;
+  set('.sci-solid', L([[a, 0], [a + len, 0], [a + len - 5, 4], [a + 5, 4]], true)
+    + L([[-2, mid - rail / 2], [1.5, mid - rail / 2], [1.5, mid + rail / 2], [-2, mid + rail / 2]], true)
+    + L([[w - 1.5, mid - rail / 2], [w + 2, mid - rail / 2], [w + 2, mid + rail / 2], [w - 1.5, mid + rail / 2]], true));
+  set('.sci-hatch', [0, 1, 2, 3].map((n) => {
+    const x = w - br - 16 - n * 6;
+    return L([[x, hh - 8], [x + 4, hh - 13]]);
+  }).join(''));
+}
+
 /** HUD card border: outline + two corner accents (top-left, bottom-right) that grow a little on hover (CSS vars). */
 export function drawHudFrame(svg, w, hh, cutPx, pad = 6) {
   svg.setAttribute('viewBox', `0 0 ${w + pad * 2} ${hh + pad * 2}`);
@@ -230,6 +267,11 @@ export class Cards {
     if (def.cutPx) {
       fill.style.clipPath = clipPolyPx(r.w, r.h, def.cutPx);
       drawHudFrame(frame, r.w, r.h, def.cutPx);
+      return;
+    }
+    if (document.documentElement.dataset.style === 'calm') {
+      fill.style.clipPath = clipPolyPx(r.w, r.h, SCI_CUT);
+      drawSciFrame(frame, r.w, r.h);
       return;
     }
     fill.style.clipPath = clipPoly(r.w, r.h, ['tl', 'br']);

@@ -91,6 +91,10 @@ export function createRing(o: RingOptions): RingMesh {
     fragmentShader: hologramFrag,
     blending: o.blending,
     uniforms: {
+      uTalk: { value: 0 },
+      uMode: { value: 0 },
+      uVoice: { value: 0 },
+      uTurn: { value: 0 },
       uColor: { value: o.color },
       uColor2: { value: o.color2 ?? new Color(1, 1, 1) },
       uInner: { value: o.inner },

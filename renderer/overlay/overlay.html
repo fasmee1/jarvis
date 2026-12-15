@@ -9,26 +9,28 @@
 </head>
 <body>
   <div id="root" data-state="off" aria-hidden="true">
-    <div id="frame" class="frame"></div>
+    <!-- same frame as camera mode (ui/camera-panel.js) -->
+    <div id="frame" class="frame">
+      <svg class="cvh-corner cvh-tl" viewBox="0 0 120 120" width="120" height="120"><path class="cvh-c" d="M3 96V24L24 3h72"/><path class="cvh-w" d="M3 60V30"/><path class="cvh-w" d="M30 3h30"/><path class="cvh-t" d="M13 74V29l16-16h45"/><path class="cvh-red" d="M22 118V92l12-12"/><rect class="cvh-redf" x="102" y="1" width="14" height="4"/></svg>
+      <svg class="cvh-corner cvh-tr" viewBox="0 0 120 120" width="120" height="120"><path class="cvh-c" d="M3 96V24L24 3h72"/><path class="cvh-w" d="M3 60V30"/><path class="cvh-w" d="M30 3h30"/><path class="cvh-t" d="M13 74V29l16-16h45"/><path class="cvh-red" d="M22 118V92l12-12"/><rect class="cvh-redf" x="102" y="1" width="14" height="4"/></svg>
+      <svg class="cvh-corner cvh-bl" viewBox="0 0 120 120" width="120" height="120"><path class="cvh-c" d="M3 96V24L24 3h72"/><path class="cvh-w" d="M3 60V30"/><path class="cvh-w" d="M30 3h30"/><path class="cvh-t" d="M13 74V29l16-16h45"/><path class="cvh-red" d="M22 118V92l12-12"/><rect class="cvh-redf" x="102" y="1" width="14" height="4"/></svg>
+      <svg class="cvh-corner cvh-br" viewBox="0 0 120 120" width="120" height="120"><path class="cvh-c" d="M3 96V24L24 3h72"/><path class="cvh-w" d="M3 60V30"/><path class="cvh-w" d="M30 3h30"/><path class="cvh-t" d="M13 74V29l16-16h45"/><path class="cvh-red" d="M22 118V92l12-12"/><rect class="cvh-redf" x="102" y="1" width="14" height="4"/></svg>
+      <svg class="cvh-rail cvh-l" viewBox="0 0 56 300" width="56" height="300"><path class="cvh-red" d="M2 0v80l22 22v96l-22 22v80M24 150h22"/><rect class="cvh-redf" x="46" y="146" width="8" height="8"/><rect class="cvh-redf" x="0" y="76" width="6" height="6"/><rect class="cvh-redf" x="0" y="218" width="6" height="6"/><path class="cvh-t" d="M10 108v84"/></svg>
+      <svg class="cvh-rail cvh-r" viewBox="0 0 56 300" width="56" height="300"><path class="cvh-red" d="M2 0v80l22 22v96l-22 22v80M24 150h22"/><rect class="cvh-redf" x="46" y="146" width="8" height="8"/><rect class="cvh-redf" x="0" y="76" width="6" height="6"/><rect class="cvh-redf" x="0" y="218" width="6" height="6"/><path class="cvh-t" d="M10 108v84"/></svg>
+      <svg class="cvh-notch cvh-top" viewBox="0 0 320 30" width="320" height="30"><path class="cvh-c" d="M0 2h70l16 16h148l16-16h70"/><path class="cvh-t" d="M96 26h128"/><path class="cvh-wf" d="M152 5h16l-8 9z"/></svg>
+      <svg class="cvh-notch cvh-bottom" viewBox="0 0 320 30" width="320" height="30"><path class="cvh-c" d="M0 2h70l16 16h148l16-16h70"/><path class="cvh-t" d="M96 26h128"/><path class="cvh-wf" d="M152 5h16l-8 9z"/></svg>
+    </div>
     <!-- JARVIS's own pointer: where it clicks while the user keeps their mouse -->
     <div id="ptr" class="ptr" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 2l7.5 19 2.6-7.4L20.5 11z"/></svg><span>JARVIS</span></div>
-    <!-- work status, top corner: the JARVIS logo (a diamond with a V cut out, as in the Floating Orb) + what it is doing -->
+    <!-- work status, top corner: what JARVIS is doing -->
     <div class="chip">
-      <svg class="logo" viewBox="-44 -44 88 88" aria-hidden="true">
-        <defs>
-          <mask id="logo-cut" maskUnits="userSpaceOnUse" x="-44" y="-44" width="88" height="88">
-            <path d="M0 -42 L42 0 L0 42 L-42 0 Z" fill="#fff"/>
-            <polyline points="-25.2,-3.36 -12.6,15.96 0,0.84 12.6,15.96 25.2,-3.36" fill="none" stroke="#000" stroke-width="6.72" stroke-linejoin="miter"/>
-            <path d="M0 -25.2 L6.3 -16.8 L0 -8.4 L-6.3 -16.8 Z" fill="#000"/>
-          </mask>
-        </defs>
-        <rect x="-44" y="-44" width="88" height="88" mask="url(#logo-cut)"/>
-      </svg>
       <b>JARVIS</b>
       <span id="text"></span>
       <i class="dot"></i>
     </div>
   </div>
+  <!-- what JARVIS says while it controls the computer -->
+  <div id="cap" class="cap" hidden><span id="captext"></span></div>
   <script src="overlay.js"></script>
 </body>
 </html>

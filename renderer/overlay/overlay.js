@@ -6,11 +6,16 @@
   const text = document.getElementById('text');
   const frame = document.getElementById('frame');
   const ptr = document.getElementById('ptr');
+  const cap = document.getElementById('cap');
+  const captext = document.getElementById('captext');
   window.__overlay = function (state, label, opts) {
     const ok = state === 'work' || state === 'wait' || state === 'done' ? state : 'off';
     root.setAttribute('data-state', ok);
     text.textContent = ok === 'off' ? '' : String(label || '').slice(0, 80);
     const o = opts || {};
+    const said = String(o.caption || '').slice(0, 800);
+    captext.textContent = said;
+    cap.hidden = !said;
     // the frame sits where the Chrome window is; the window itself covers the whole screen
     const f = o.frame;
     if (f && f.w > 0 && f.h > 0) {

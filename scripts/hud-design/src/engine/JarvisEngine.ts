@@ -18,6 +18,7 @@ import { OrbitMarkers } from '../components/OrbitMarkers';
 import { INTRO_DURATION, IntroSequence, type IntroPhase } from '../systems/IntroSequence';
 import { IntroSound } from '../systems/IntroSound';
 import { HolographicLighting, QUALITY_LEVELS } from '../components/HolographicLighting';
+import { OrbBadge } from '../components/OrbBadge';
 
 const CAMERA_DISTANCE = 40;
 /**
@@ -90,9 +91,15 @@ export class JarvisEngine {
   private paused = false;
   private renderFrame = () => {
     // the badge copy gets its own pass with only the orb; the full frame is drawn over it right after
+    if (this.balanced && this.mirror && !this.badge && !this.badgeFailed && this.intro.done) this.makeBadge();
     if (this.mirror && this.orbPlace) {
-      this.renderOrbAlone();
-      this.copyMirror();
+      const badge = this.badge?.ready ? this.badge : null;
+      this.showBadge(!!badge);
+      if (badge) this.renderBadge(badge, this.orbPlace);
+      else {
+        this.renderOrbAlone(() => this.lighting.render());
+        this.copyMirror();
+      }
     }
     this.lighting.render();
   };
@@ -100,7 +107,7 @@ export class JarvisEngine {
   /** Everything around the orb (board, dust, haze backdrop). */
   private scenery: Object3D[] = [];
 
-  private renderOrbAlone() {
+  private renderOrbAlone(draw: () => void) {
     const was = this.scenery.map((o) => o.visible);
     for (const o of this.scenery) o.visible = false;
     this.renderer.setClearColor(0x000000, 1);
@@ -109,7 +116,7 @@ export class JarvisEngine {
     const scale = this.orb.scale.x;
     this.orb.position.set(0, 0, 0);
     this.orb.scale.setScalar(1);
-    this.lighting.render();
+    draw();
     this.orb.position.copy(pos);
     this.orb.scale.setScalar(scale);
     this.renderer.setClearColor(0x02080b, 1);
@@ -158,7 +165,7 @@ export class JarvisEngine {
     const scanning = new ScanningSystem();
     const particles = new AtmosphereParticles();
     const orbit = new OrbitMarkers();
-    rings.linkMarkers(() => orbit.angle);
+    rings.linkMarkers(orbit);
     this.lighting = new HolographicLighting(this.renderer, this.scene, this.camera);
 
     // the orb (core + rings) is one group so it can follow the app's reactor (popups: bottom-left badge)
@@ -302,9 +309,52 @@ export class JarvisEngine {
    * the page shows it above the popup, so the orb stays on top. null = off.
    */
   setMirror(c: HTMLCanvasElement | null) {
+    this.dropBadge();
     this.mirror = c;
     this.mirrorMask = null;
     this.mirrorCtx = null;
+  }
+
+  // ── motion "balanced": the small orb has its own renderer, so nothing is copied (components/OrbBadge.ts) ──
+  private badge: OrbBadge | null = null;
+  private badgeFailed = false;
+
+  private makeBadge() {
+    const fail = () => { this.badgeFailed = true; this.dropBadge(); }; // the copy takes over again
+    try {
+      const b = new OrbBadge(this.renderer, this.lighting, this.scene, this.camera);
+      this.badge = b;
+      b.canvas.className = this.mirror!.className;
+      b.canvas.setAttribute('aria-hidden', 'true');
+      b.canvas.style.display = 'none';
+      this.mirror!.after(b.canvas);
+      b.onLost = fail;
+      b.prepare(this.orb).catch(() => { if (this.badge === b) fail(); });
+    } catch {
+      fail();
+    }
+  }
+
+  private dropBadge() {
+    const b = this.badge;
+    this.badge = null;
+    this.showBadge(false);
+    b?.dispose();
+  }
+
+  /** One of the two canvases shows; the page's CSS decides when (class of the mirror). */
+  private showBadge(own: boolean) {
+    if (this.badge) this.badge.canvas.style.display = own ? '' : 'none';
+    if (this.mirror) this.mirror.style.display = own ? 'none' : '';
+  }
+
+  private renderBadge(badge: OrbBadge, p: OrbPlacement) {
+    if (p.s <= 0) return;
+    const k = this.renderer.domElement.width / this.width; // buffer px per CSS px
+    const half = (p.half ?? p.r * 1.2) * k;
+    const size = Math.max(2, Math.round(((half * 2) / p.s) * MIRROR_S)); // as in copyMirror
+    const need = 2 * half * ((ORB_R * this.height) / this.visibleH / p.r);
+    this.renderOrbAlone(() => badge.render({ need, size, edge: (p.r * k) / half }));
   }
 
   // the WebGL buffer is only readable in the same task as the render: copy right after it.
@@ -389,6 +439,7 @@ export class JarvisEngine {
   setBalanced(on: boolean) {
     if (!!on === this.balanced) return;
     this.balanced = !!on;
+    if (!this.balanced) this.dropBadge();
     this.lighting.balanced = this.balanced;
     this.lighting.build(QUALITY_LEVELS[this.quality], this.width, this.height, this.pixelRatio());
     this.applySize();
@@ -455,6 +506,7 @@ export class JarvisEngine {
 
   dispose() {
     this.anim.stop();
+    this.dropBadge();
     this.ro.disconnect();
     window.removeEventListener('pointermove', this.onPointer);
     this.disposers.forEach((d) => d());

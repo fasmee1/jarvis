@@ -26,13 +26,12 @@ export function boardMotion(balanced, design, introDone = true) {
 /**
  * Minimum ms between two redraws of the design (0 = every display frame).
  * fps 30 (setting): every state in full and balanced motion; a moving orb still gets 60.
- * fps 60: full motion is not limited, balanced motion rests at 30.
+ * fps 60: full motion is not limited, balanced motion draws 60 in every state.
  */
 export function designFrameStep(balanced, design, introDone = true, moving = false, fps = 60) {
   if (!introDone) return 0;
   if (fps === 30) return moving ? 1000 / 60 : 1000 / 30;
-  if (!balanced) return 0;
-  return design === 'IDLE' && !moving ? 1000 / 30 : 1000 / 60;
+  return balanced ? 1000 / 60 : 0;
 }
 
 /** Motion "balanced": stop drawing the design while a full-screen page covers it. */
@@ -45,8 +44,8 @@ export function boardBlur(balanced, introDone = true) {
   return balanced && introDone ? 1 : 0;
 }
 
-/** Motion "balanced": no glow, no anti-aliasing, no colour fringes or grain, brighter. Otherwise the level as it is. */
+/** Motion "balanced": no anti-aliasing, colour fringes or grain; the glow stays as in full. Otherwise the level as it is. */
 export function balancedQuality(level, balanced) {
   if (!balanced) return level;
-  return { ...level, msaa: 0, glow: false, chroma: 0, grain: 0, exposure: 1.4 };
+  return { ...level, msaa: 0, chroma: 0, grain: 0 };
 }
