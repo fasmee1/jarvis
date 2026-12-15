@@ -348,10 +348,10 @@ test('wake engine failure leaves hands-free off with an error (push-to-talk stil
   assert.ok(r.log.includes('error:ENGINE_FAILED'));
 });
 
-test('hands-free settings: off by default, validated', () => {
+test('hands-free settings: auto-start by default but needs consent, validated', () => {
   const d = defaults();
   assert.strictEqual(d.handsFreeConsent, false);
-  assert.strictEqual(d.handsFreeAutoStart, false);
+  assert.strictEqual(d.handsFreeAutoStart, true);
   assert.strictEqual(d.saveVoiceHistory, false);
   assert.strictEqual(d.handsFreeSensitivity, 'medium');
   assert.ok(sanitize({ handsFreeSensitivity: 'high', handsFreeBackground: 'tray' }).ok);
@@ -360,6 +360,22 @@ test('hands-free settings: off by default, validated', () => {
   assert.ok(sanitize({ handsFreeEndSilence: 'fast' }).ok);
   assert.ok(!sanitize({ handsFreeEndSilence: 'instant' }).ok);
   assert.ok(!sanitize({ handsFreeBackground: 'always' }).ok);
+});
+
+test('hands-free auto-start: an old saved "off" is migrated once, a later "off" is kept', () => {
+  const fs = require('fs');
+  const path = require('path');
+  const { SettingsStore } = require('../lib/settings');
+  const dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'jarvis-hf-'));
+  try {
+    fs.writeFileSync(path.join(dir, 'settings.json'), JSON.stringify({ handsFreeAutoStart: false, permModeVersion: 2 }));
+    const store = new SettingsStore(dir);
+    assert.strictEqual(store.get().handsFreeAutoStart, true);
+    store.update({ handsFreeAutoStart: false });
+    assert.strictEqual(new SettingsStore(dir).get().handsFreeAutoStart, false);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('tray icon is a valid PNG', () => {
