@@ -53,13 +53,13 @@ test('token mode: normal by default, three levels, anything else refused', async
 test('token mode max: short prompt, no JARVIS MCP, no prompt tool, fewer built-in tools', async () => {
   const full = (await coreWith()).argsFor();
   assert.ok(full.includes('--mcp-config') && full.includes('--permission-prompt-tool'));
-  assert.ok(!flagValue(full, '--disallowedTools'));
+  assert.strictEqual(flagValue(full, '--disallowedTools'), 'AskUserQuestion');
 
   const max = (await coreWith({ tokenMode: 'max' })).argsFor();
   assert.ok(!max.includes('--mcp-config'));
   assert.ok(!max.includes('--permission-prompt-tool'));
   assert.ok(max.includes('--settings'), 'the guard hook still applies');
-  assert.strictEqual(flagValue(max, '--disallowedTools'), ECO_DISALLOWED_TOOLS.join(','));
+  assert.strictEqual(flagValue(max, '--disallowedTools'), ['AskUserQuestion', ...ECO_DISALLOWED_TOOLS].join(','));
   const sys = flagValue(max, '--append-system-prompt');
   assert.ok(sys.startsWith(ECO_PROMPT));
   assert.ok(!sys.includes('jarvis-result') && !sys.includes('AskUserQuestion') && !sys.includes('mcp__jarvis__'));
@@ -71,7 +71,7 @@ test('token mode medium: JARVIS MCP (web + Google) stays, but no prompt tool and
   assert.ok(med.includes('--mcp-config'));
   assert.ok(!med.includes('--permission-prompt-tool'));
   assert.ok(med.includes('--settings'), 'the guard hook still asks for web plans and new calendar events');
-  assert.strictEqual(flagValue(med, '--disallowedTools'), ECO_DISALLOWED_TOOLS.join(','));
+  assert.strictEqual(flagValue(med, '--disallowedTools'), ['AskUserQuestion', ...ECO_DISALLOWED_TOOLS].join(','));
   const sys = flagValue(med, '--append-system-prompt');
   assert.ok(sys.startsWith(ECO_PROMPT) && sys.includes('mcp__jarvis__google_*'));
   assert.ok(!sys.includes('jarvis-result') && !sys.includes('AskUserQuestion'));
