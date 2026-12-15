@@ -9,6 +9,7 @@ const { JarvisCore } = require('./lib/jarvis-core');
 const { EXPRESSIONS } = require('./lib/expression');
 const { MemoryStore } = require('./lib/memory');
 const { ReminderStore } = require('./lib/reminders');
+const { startupInfo } = require('./lib/startup-info');
 const { PttTracker } = require('./lib/ptt');
 const { ScreenWatcher, matchWindows, grayThumb, THUMB_W, THUMB_H } = require('./lib/screen-watch');
 const { SerialMonitor, listPorts } = require('./lib/serial/monitor');
@@ -446,6 +447,7 @@ function registerIpc() {
     platform: process.platform,
     version: app.getVersion(),
     bootLaunch: bootLaunch && !(bootLaunch = false),
+    startup: startupInfo({ cwd: core.cwd, reminders }),
   }));
 
   handle('window:control', (p) => {

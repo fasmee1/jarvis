@@ -9,6 +9,7 @@ import { getStyle, getMotion, setStyle, setMotion, onStyleChange } from './ui/st
 import { getIntroMode, setIntroMode } from './ui/hud-intro.js';
 import { runBoot, bootPrefs } from './ui/boot.js';
 import { startupChecks } from './ui/startup-checks.js';
+import { buildBrief } from './ui/startup-brief.js';
 import { CameraPanel } from './ui/camera-panel.js';
 import { Speaker } from './tts.js';
 import { sfx, setSfxEnabled, greetingLine } from './sfx.js';
@@ -2928,9 +2929,9 @@ function wireDom() {
   const { greet: greetAt } = await bootDone;
   await greetAt;
   // the recap's spoken answer replaces the greeting
-  if (!(init.bootLaunch && await recapLastChat().catch(() => false))) greet();
+  if (!(init.bootLaunch && await recapLastChat().catch(() => false))) greet(init.startup);
   if(await api.invoke('camera:autostart')) cameraPanel.turnOn();
-  // hands-free never starts by itself unless the user consented and asked for it
+  // hands-free starts by itself (default), but never before the user accepted the consent dialog
   if (S.settings.handsFreeAutoStart && S.settings.handsFreeConsent) toggleHandsFree(true);
 })();
 
@@ -2955,9 +2956,11 @@ async function recapLastChat() {
  * Voice greeting after the ready chime (ON by default, can be turned off in settings).
  * Skipped silently when turned off in settings or when no Thai TTS voice exists.
  */
-function greet() {
+function greet(info) {
   if (!sfx.greeting) return;
-  const text = greetingLine();
+  const failed = startupChecks.list().filter((it) => it.state === 'fail').map((it) => it.id);
+  const brief = buildBrief({ cwd: S.app && S.app.cwd, ...(info || {}), failed });
+  const text = `${greetingLine()} ${brief}`.trim();
   addSystemMsg(text);
   if (speaker.engine === 'none' || speaker.muted) return;
   // fx: light robotic color (ring mod + highpass + reverb) on the Windows voice
