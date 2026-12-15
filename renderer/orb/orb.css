@@ -50,7 +50,7 @@ html[data-motion="balanced"] .orb.pts-on .o-in::before, html[data-style="calm"][
 .glass {
   position: absolute; inset: 0; border-radius: 50%;
   background: radial-gradient(circle at 50% 50%, rgba(var(--c-rgb), 0.07) 0%, transparent 48%), radial-gradient(circle at 50% 50%, var(--glass-a) 0%, var(--glass-b) 100%);
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.06), 0 4px 14px rgba(0, 0, 0, 0.55);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.06);
   transition: box-shadow 240ms var(--ease);
 }
 /* soft glow around the orb (lives in the window's margin) */
@@ -90,7 +90,7 @@ html[data-motion="balanced"] .orb.pts-on .o-in::before, html[data-style="calm"][
 .orb.speaking .segs circle { opacity: calc(0.4 + var(--lv) * 0.6); }
 .orb.muted .segs { display: none; }
 .orb:hover .glass { border-color: rgba(var(--c-rgb), 0.5); }
-.orb.dragging .glass { box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45); }
+.orb.dragging .glass { box-shadow: none; }
 
 .logo { position: absolute; left: 50%; top: 50%; width: calc(var(--s) * 0.36); height: calc(var(--s) * 0.36); margin: calc(var(--s) * -0.18) 0 0 calc(var(--s) * -0.18); fill: var(--accent); filter: drop-shadow(0 0 calc(var(--s) * 0.05) rgba(var(--c-rgb), 0.75)); transition: fill 240ms var(--ease); }
 .orb.idle .logo { animation: breathe 4s ease-in-out infinite; }
@@ -208,8 +208,8 @@ html[data-style="hud"] {
   --cut: 12px;
   --font-ui: 'Rajdhani', 'Oxanium', 'IBM Plex Sans Thai', 'Segoe UI', system-ui, sans-serif;
 }
-html[data-style="hud"] .glass { box-shadow: 0 0 0 1px rgba(30, 170, 255, 0.35), inset 0 0 14px rgba(30, 170, 255, 0.12), 0 0 12px rgba(30, 170, 255, 0.25), 0 4px 14px rgba(0, 0, 0, 0.6); }
-html[data-style="hud"] .orb:hover .glass { box-shadow: 0 0 0 1px rgba(30, 170, 255, 0.7), inset 0 0 16px rgba(30, 170, 255, 0.2), 0 0 18px rgba(30, 170, 255, 0.45), 0 4px 14px rgba(0, 0, 0, 0.6); }
+html[data-style="hud"] .glass { box-shadow: 0 0 0 1px rgba(30, 170, 255, 0.35), inset 0 0 14px rgba(30, 170, 255, 0.12), 0 0 12px rgba(30, 170, 255, 0.25); }
+html[data-style="hud"] .orb:hover .glass { box-shadow: 0 0 0 1px rgba(30, 170, 255, 0.7), inset 0 0 16px rgba(30, 170, 255, 0.2), 0 0 18px rgba(30, 170, 255, 0.45); }
 html[data-style="hud"] .ticks path { stroke: rgba(30, 170, 255, 0.5); }
 html[data-style="hud"] .hud .hair { stroke: rgba(30, 170, 255, 0.3); }
 html[data-style="hud"] .hud .hair.dim, html[data-style="hud"] .hud .hair.track { stroke: rgba(30, 170, 255, 0.16); }
@@ -270,7 +270,7 @@ html[data-style="calm"] {
 }
 html[data-style="calm"] .glass {
   background: radial-gradient(circle at 50% 42%, #0C262C 0%, #07161B 45%, #02080B 100%);
-  box-shadow: 0 0 0 1px rgba(85, 233, 232, 0.28), inset 0 0 14px rgba(24, 170, 175, 0.22), 0 4px 16px rgba(0, 0, 0, 0.55), 0 0 18px rgba(24, 170, 175, 0.18);
+  box-shadow: 0 0 0 1px rgba(85, 233, 232, 0.28), inset 0 0 14px rgba(24, 170, 175, 0.22), 0 0 18px rgba(24, 170, 175, 0.18);
 }
 html[data-style="calm"] .arc { filter: drop-shadow(0 0 4px rgba(85, 233, 232, 0.7)); }
 html[data-style="calm"] .logo { filter: drop-shadow(0 0 calc(var(--s) * 0.06) rgba(85, 233, 232, 0.85)); }

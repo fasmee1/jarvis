@@ -526,8 +526,11 @@ export class StageViewer {
       frame.querySelector('.base').setAttribute('pathLength', '1');
       // content in window px
       Object.assign(inner.style, { width: `${g.w * k}px`, height: `${g.h * k}px`, transform: `scale(${1 / k})` });
-      // the mini reactor covers the bottom-left corner: footer text starts after it
-      inner.style.setProperty('--badge', `${Math.round((R_VIS * this._mini(name) + 12) * k)}px`);
+      // the mini reactor covers the bottom-left corner: footer text starts after its right edge
+      // (it is pushed inwards when the viewer fills the window)
+      const R = this._reactorTarget(g, name);
+      inner.style.setProperty('--badge', `${Math.round((CORE.x + R.x - g.x + R_VIS * R.s + 12) * k)}px`);
+      inner.style.setProperty('--vh', `${Math.round(g.h * k)}px`);
     }
     this.g = g;
   }

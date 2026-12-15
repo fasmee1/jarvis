@@ -1302,3 +1302,120 @@ html[data-style="calm"] .home.design-on .core-wrap.orb-badge .design-badge {
   mask-image: radial-gradient(circle closest-side, #000 78%, transparent 92%);
 }
 .holo-key-defs { position: absolute; width: 0; height: 0; }
+
+/* ============ Calm style: search box, result viewer, web viewer ============
+   Same circuit look as the home backdrop and the MENU: square frames, cyan corner brackets,
+   red traces. The conversation and projects popups (.cv) share the viewer shell, so they are excluded. */
+html[data-style="calm"] .sv:not(.cv) {
+  --hud-c: #2FF6FF;
+  --hud-r: #FF1028;
+  --radius: 0px;
+}
+html[data-style="calm"] .sv:not(.cv) .sv-fill {
+  background:
+    linear-gradient(90deg, transparent 8%, #FF1028 8% 22%, transparent 22% 78%, #FF1028 78% 92%, transparent 92%) left top / 100% 2px no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='420' height='300' fill='none'%3E%3Cg stroke='%232FF6FF' stroke-opacity='.3' stroke-width='1.5'%3E%3Cpath d='M420 40H300l-40 40v70M420 70H320l-30 30v90M420 260H250l-30-30H90'/%3E%3C/g%3E%3Cg stroke='%23FF1028' stroke-opacity='.6' stroke-width='2'%3E%3Cpath d='M420 110h-70l-24 24v76M420 285H190l-24-24H60M380 0v180'/%3E%3C/g%3E%3Cg fill='%23FF1028' fill-opacity='.75'%3E%3Cpath d='M322 206h8v8h-8zM56 257h8v8h-8zM376 176h8v8h-8z'/%3E%3C/g%3E%3Cg fill='%232FF6FF' fill-opacity='.5'%3E%3Cpath d='M257 147h6v6h-6zM287 187h6v6h-6zM87 227h6v6h-6z'/%3E%3C/g%3E%3C/svg%3E") right 0 bottom 44px / 420px 300px no-repeat,
+    radial-gradient(ellipse 70% 60% at 50% 0%, rgba(24, 170, 175, 0.16), transparent 70%),
+    var(--tech-grid),
+    linear-gradient(180deg, rgba(6, 30, 36, 0.95), rgba(2, 10, 13, 0.97));
+}
+
+/* header, tabs, footer */
+html[data-style="calm"] .sv:not(.cv) .sv-head {
+  border-bottom: 1px solid rgba(47, 246, 255, 0.28);
+  background: linear-gradient(90deg, var(--hud-r), var(--hud-r)) left bottom / 96px 2px no-repeat, linear-gradient(180deg, rgba(47, 246, 255, 0.07), transparent);
+}
+html[data-style="calm"] .sv:not(.cv) .sv-tico .sv-i { stroke: var(--hud-c); filter: drop-shadow(0 0 5px rgba(47, 246, 255, 0.7)); }
+html[data-style="calm"] .sv:not(.cv) .sv-title { font-family: var(--f-holo); font-size: 16px; font-weight: 600; letter-spacing: 0.04em; text-shadow: 0 0 12px rgba(47, 246, 255, 0.4); }
+html[data-style="calm"] .sv:not(.cv) .sv-tab { border-radius: 0; }
+html[data-style="calm"] .sv:not(.cv) .sv-tab.on { background: linear-gradient(180deg, transparent, rgba(47, 246, 255, 0.14)); }
+html[data-style="calm"] .sv:not(.cv) .sv-tab.on::after {
+  left: 0; right: 0; height: 2px; border-radius: 0;
+  background: linear-gradient(90deg, var(--hud-r) 0 14px, var(--hud-c) 14px); box-shadow: 0 0 10px rgba(47, 246, 255, 0.6);
+}
+html[data-style="calm"] .sv:not(.cv) :is(.sv-btn, .wb-btn) { border-radius: 0; }
+html[data-style="calm"] .sv:not(.cv) :is(.sv-btn, .wb-btn):hover:not(:disabled) { color: var(--hud-c); border-color: rgba(47, 246, 255, 0.5); background: rgba(47, 246, 255, 0.1); }
+html[data-style="calm"] .sv:not(.cv) .sv-close:hover { color: #FF8A96; border-color: var(--hud-r); background: rgba(255, 16, 40, 0.12); }
+html[data-style="calm"] .sv:not(.cv) .sv-foot { border-top-color: rgba(47, 246, 255, 0.22); }
+html[data-style="calm"] .sv:not(.cv) .sv-foot::before { content: ''; width: 6px; height: 6px; margin-left: 12px; background: var(--hud-r); box-shadow: 0 0 8px var(--hud-r); flex: 0 0 auto; }
+html[data-style="calm"] .sv:not(.cv) :is(.sv-body, .wb-panel) { scrollbar-color: rgba(47, 246, 255, 0.3) transparent; }
+
+/* section labels: red marker + tech type */
+html[data-style="calm"] .sv:not(.cv) :is(.rv-label, .wp-label) { display: flex; align-items: center; gap: 8px; font-family: var(--f-holo); font-size: 13px; font-weight: 500; letter-spacing: 0.12em; color: #A4FFFF; }
+html[data-style="calm"] .sv:not(.cv) :is(.rv-label, .wp-label)::before { content: ''; width: 6px; height: 6px; background: var(--hud-r); box-shadow: 0 0 8px var(--hud-r); flex: 0 0 auto; }
+
+/* cards: square, bracketed, brackets grow on hover and turn red (as in the MENU) */
+html[data-style="calm"] .sv:not(.cv) :is(.rv-card, .rv-summary, .wp-note, .yt-next) {
+  --br: rgba(47, 246, 255, 0.8);
+  --arm: 14px;
+  border: 1px solid rgba(47, 246, 255, 0.18);
+  border-radius: 0;
+  background:
+    linear-gradient(var(--br), var(--br)) left top / var(--arm) 2px, linear-gradient(var(--br), var(--br)) left top / 2px var(--arm),
+    linear-gradient(var(--br), var(--br)) right bottom / var(--arm) 2px, linear-gradient(var(--br), var(--br)) right bottom / 2px var(--arm),
+    linear-gradient(180deg, rgba(20, 110, 120, 0.16), rgba(3, 14, 18, 0.7));
+  background-repeat: no-repeat;
+  transition: border-color var(--fast) var(--ease), box-shadow var(--fast) var(--ease);
+}
+html[data-style="calm"] .sv:not(.cv) .rv-card::before { display: none; }
+html[data-style="calm"] .sv:not(.cv) :is(.rv-card, .yt-next):is(:hover, :focus-visible, .sel) {
+  --br: #FF1028;
+  --arm: 26px;
+  border-color: rgba(47, 246, 255, 0.65);
+  box-shadow: inset 0 0 28px rgba(47, 246, 255, 0.1), 0 0 18px rgba(47, 246, 255, 0.22);
+}
+html[data-style="calm"] .sv:not(.cv) .rv-summary { --arm: 24px; border-color: rgba(47, 246, 255, 0.4); box-shadow: 0 0 24px rgba(47, 246, 255, 0.1); }
+html[data-style="calm"] .sv:not(.cv) .wp-note.fail { --br: #FF1028; border-color: rgba(255, 16, 40, 0.4); }
+html[data-style="calm"] .sv:not(.cv) .yt-next.on { border-color: rgba(47, 246, 255, 0.6); box-shadow: inset 3px 0 0 #FF1028, 0 0 16px rgba(47, 246, 255, 0.16); }
+html[data-style="calm"] .sv:not(.cv) .sr-title { color: #E8FFFF; }
+html[data-style="calm"] .sv:not(.cv) .sr-url { color: #55C9CC; }
+
+/* results use the whole width instead of one narrow column */
+html[data-style="calm"] .sv:not(.cv) .rv-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(520px, 100%), 1fr)); gap: 14px; max-width: none; }
+html[data-style="calm"] .sv:not(.cv) .rv-list > * { min-width: 0; }
+html[data-style="calm"] .sv:not(.cv) .rv-summary { max-width: none; }
+
+/* small parts */
+html[data-style="calm"] .sv:not(.cv) :is(.rv-num, .rv-fav, .rv-ref, .wb-jarvis, .wp-tag) { border-radius: 0; }
+html[data-style="calm"] .sv:not(.cv) .rv-num { color: #A4FFFF; border-color: rgba(47, 246, 255, 0.45); background: rgba(2, 16, 20, 0.85); }
+html[data-style="calm"] .sv:not(.cv) :is(.rv-btn, .wb-ext, .wb-addr-view, .wb-addr-input, .wb-find-in, .wp-ask-in, .wp-point, .df-btn, .mp-3d) { border-radius: 0; }
+html[data-style="calm"] .sv:not(.cv) :is(.rv-btn, .wb-ext, .df-btn):hover:not(:disabled) { border-color: var(--hud-c); background: rgba(47, 246, 255, 0.12); box-shadow: 0 0 14px rgba(47, 246, 255, 0.25); }
+html[data-style="calm"] .sv:not(.cv) :is(.wb-addr-view, input.wb-addr-input, input.wp-ask-in, input.wb-find-in) { border-radius: 0; border-color: rgba(47, 246, 255, 0.28); border-left: 2px solid var(--hud-r); background: rgba(2, 9, 12, 0.72); }
+html[data-style="calm"] .sv:not(.cv) :is(input.wb-addr-input, input.wp-ask-in, input.wb-find-in):focus { border-color: var(--hud-c); box-shadow: 0 0 18px rgba(47, 246, 255, 0.2); }
+html[data-style="calm"] .sv:not(.cv) .wp-point::before { border-radius: 0; background: var(--hud-r); }
+html[data-style="calm"] .sv:not(.cv) :is(.wb-bar, .wb-foot, .wp-ask, .wx-hours) { border-color: rgba(47, 246, 255, 0.18); }
+html[data-style="calm"] .sv:not(.cv) :is(.nw-thumb, .yt-next-th, .im-cell, .lb-img, .wx-hour, .tb-wrap, .wp-table, .wg-cell, .sk-row, .df-file, .mc-row, .mp-frame, .mp-gl, .mp-earth-box, .mp-sv-frame, .md-wrap, .md-pre) { border-radius: 0; }
+html[data-style="calm"] .sv:not(.cv) :is(.im-cell, .tb-wrap, .wp-table, .wg-cell, .sk-row, .df-file, .mc-row) { border-color: rgba(47, 246, 255, 0.2); }
+html[data-style="calm"] .sv:not(.cv) .tb th { color: #A4FFFF; border-bottom-color: rgba(47, 246, 255, 0.4); }
+html[data-style="calm"] .sv:not(.cv) .tb tbody tr:hover td { background: rgba(47, 246, 255, 0.07); }
+
+/* video: framed like an instrument screen, sized so its title stays above the fold and off the reactor */
+html[data-style="calm"] .sv:not(.cv) .yt-stage {
+  width: min(100%, calc((var(--vh, 100vh) - 300px) * 16 / 9));
+  margin: 0 auto; border-radius: 0; outline: 1px solid rgba(47, 246, 255, 0.4); outline-offset: 3px; box-shadow: 0 0 32px rgba(47, 246, 255, 0.16);
+}
+html[data-style="calm"] .sv:not(.cv) .yt-info { padding-left: max(0px, calc(var(--badge) - 32px)); }
+html[data-style="calm"] .sv:not(.cv) .yt-title { font-weight: 600; text-shadow: 0 0 12px rgba(47, 246, 255, 0.35); }
+
+/* the search box */
+html[data-style="calm"] #web-search .modal-card {
+  --br: #2FF6FF;
+  border-radius: 0;
+  clip-path: none;
+  border-color: rgba(47, 246, 255, 0.28);
+  background:
+    linear-gradient(var(--br), var(--br)) left top / 28px 3px, linear-gradient(var(--br), var(--br)) left top / 3px 28px,
+    linear-gradient(var(--br), var(--br)) right top / 28px 3px, linear-gradient(var(--br), var(--br)) right top / 3px 28px,
+    linear-gradient(var(--br), var(--br)) left bottom / 28px 3px, linear-gradient(var(--br), var(--br)) left bottom / 3px 28px,
+    linear-gradient(var(--br), var(--br)) right bottom / 28px 3px, linear-gradient(var(--br), var(--br)) right bottom / 3px 28px,
+    linear-gradient(90deg, transparent 12%, #FF1028 12% 30%, transparent 30% 70%, #FF1028 70% 88%, transparent 88%) left top / 100% 2px,
+    linear-gradient(180deg, rgba(6, 30, 36, 0.97), rgba(2, 12, 16, 0.98));
+  background-repeat: no-repeat;
+  box-shadow: 0 0 36px rgba(47, 246, 255, 0.22), 0 40px 120px rgba(0, 0, 0, 0.7);
+}
+html[data-style="calm"] #web-search .approval-title { color: #E8FFFF; text-shadow: 0 0 12px rgba(47, 246, 255, 0.5); }
+html[data-style="calm"] #web-search .approval-title::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 10px; vertical-align: 2px; background: #FF1028; box-shadow: 0 0 8px #FF1028; }
+html[data-style="calm"] #web-search .web-search-input { border-radius: 0; border-color: rgba(47, 246, 255, 0.35); border-left: 2px solid #FF1028; background: rgba(2, 9, 12, 0.8); caret-color: #A4FFFF; }
+html[data-style="calm"] #web-search .web-search-input:focus { outline: none; border-color: #2FF6FF; box-shadow: 0 0 20px rgba(47, 246, 255, 0.25); }
+html[data-style="calm"] #web-search .btn { border-radius: 0; }
+html[data-style="calm"] #web-search .btn[type="submit"] { color: #E8FFFF; border-color: rgba(47, 246, 255, 0.7); background: linear-gradient(180deg, rgba(47, 246, 255, 0.24), rgba(10, 90, 96, 0.3)); }
