@@ -68,6 +68,8 @@ const { OverlayWindow } = require('./lib/web/overlay-window');
 const { ReplyCaption } = require('./lib/web/caption');
 const { OverlayController, framedWebCall, trackDesktopControl } = require('./lib/web/overlay');
 const { ApprovalWindow, APPROVAL_PRELOAD } = require('./lib/approval-window');
+const { FaceLock, LOCKED_CHANNELS } = require('./lib/face-lock');
+const { FaceAssets } = require('./lib/installer/face-assets');
 
 const APP_ROOT = __dirname;
 const APP_ORIGIN = 'app://jarvis';
@@ -135,6 +137,9 @@ let settings = null;
 let memory = null; // long-term voice memory shared by every project's core (lib/memory.js)
 let reminders = null; // reminders shared by every project's core (lib/reminders.js)
 let remindersStarted = false;
+let faceLock = null; // face / PIN check at launch (lib/face-lock.js)
+let faceAssets = null;
+const isLocked = () => !!(faceLock && faceLock.locked);
 const screenWatch = new ScreenWatcher({
   grab: (t) => grabTarget(t),
   onState: (st) => {
@@ -335,10 +340,7 @@ function createWindow() {
     if (settings.get().orbEnabled) orb.create(); // ready before the first minimize
     sendBg();
     // overdue reminders speak only once the page has finished booting (the first load only)
-    if (reminders && !remindersStarted) {
-      remindersStarted = true;
-      setTimeout(() => reminders.start(), 6000);
-    }
+    startReminders();
   });
   // F11 toggles fullscreen. Esc is left to the page and never exits the app.
   win.webContents.on('before-input-event', (e, input) => {
@@ -403,9 +405,17 @@ function createWindow() {
   }
 }
 
+/** Once, after the page is up and the face lock (if on) is open: overdue reminders are spoken. */
+function startReminders() {
+  if (!reminders || remindersStarted || isLocked()) return;
+  remindersStarted = true;
+  setTimeout(() => reminders.start(), 6000);
+}
+
 function handle(channel, fn) {
   ipcMain.handle(channel, async (event, payload) => {
     if (!win || event.sender !== win.webContents) throw new Error('unknown sender');
+    if (isLocked() && !LOCKED_CHANNELS.has(channel)) throw new Error('JARVIS ล็อกอยู่');
     return fn(payload, event);
   });
 }
@@ -1143,6 +1153,24 @@ function registerIpc() {
   handle('serial:chart', () => (serial.isOpen || serial.buffer.lines.length ? serial.chart() : { error: 'ยังไม่ได้เปิดซีเรียล พูดว่า เปิดซีเรียล ก่อน' }));
 
   // ---- Vision (phase 3) ----
+  // face lock: the page sends face vectors / a PIN, lib/face-lock.js decides
+  handle('face:status', () => ({ ...faceLock.status(), ready: faceAssets.ready(), cameraDeviceId: settings.get().cameraDeviceId, sfx: settings.get().sfx }));
+  handle('face:install', () => faceAssets.install((p) => send('install:progress', { what: 'face', ...p })));
+  handle('face:model', (p) => {
+    const buf = faceAssets.read(v.oneOf(p, ['landmarker', 'sface'], 'model'));
+    return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
+  });
+  const unlocked = (r) => { if (r.ok) startReminders(); return r; };
+  handle('face:unlock', (p) => unlocked(faceLock.unlockFace(v.obj(p).vectors)));
+  handle('face:unlock-pin', (p) => unlocked(faceLock.unlockPin(v.str(p, 6, 'pin'))));
+  handle('face:enrol', (p) => {
+    v.obj(p);
+    return faceLock.enrol({ templates: p.vectors, pin: v.str(p.pin, 6, 'pin'), currentPin: v.str(p.currentPin ?? '', 6, 'currentPin') });
+  });
+  handle('face:check-pin', (p) => faceLock.checkPin(v.str(p, 6, 'pin')));
+  handle('face:enable', (p) => { v.obj(p); return faceLock.setEnabled(v.bool(p.on, 'on'), v.str(p.pin, 6, 'pin')); });
+  handle('face:remove', (p) => faceLock.remove(v.str(p, 6, 'pin')));
+
   handle('vision:status', () => vision.status());
   handle('vision:install', () => vision.install((p) => send('install:progress', { what: 'vision', ...p })));
 
@@ -1352,7 +1380,7 @@ function registerIpc() {
 /** A command from the orb (click / bubble / menu): window actions here, voice actions in the page. */
 function orbCommand(action, extra = {}) {
   // "ดูเพิ่ม" (open-talk) restores the window like open-main, then opens the conversation in it
-  if (action === 'open-main' || (action === 'open-talk' && mainCrashed)) return restoreMain();
+  if (isLocked() || action === 'open-main' || (action === 'open-talk' && mainCrashed)) return restoreMain();
   if (mainCrashed) {
     // the page is gone: the only useful action is relaunching it (double-click)
     orb.setMainCrashed(true);
@@ -1633,6 +1661,8 @@ app.whenReady().then(async () => {
   stt = new SttService({ dataDir: path.join(userData, 'stt'), tempDir: path.join(app.getPath('temp'), 'mee-jarvis') });
   stt.configure(settings.get());
   vision = new VisionAssets({ dataDir: path.join(userData, 'vision') });
+  faceLock = new FaceLock({ dir: userData, safeStorage });
+  faceAssets = new FaceAssets({ dataDir: path.join(userData, 'vision') });
   ffmpeg = new Ffmpeg({ dataDir: path.join(userData, 'video'), getCustomPath: () => settings.get().ffmpegPath });
   videoStyles = new StyleStore({ file: path.join(userData, 'video', 'styles.json') });
   video = new VideoService({

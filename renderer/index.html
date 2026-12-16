@@ -19,6 +19,7 @@
   <link rel="stylesheet" href="ui/hud.css">
   <link rel="stylesheet" href="ui/calm.css">
   <link rel="stylesheet" href="ui/bento.css">
+  <link rel="stylesheet" href="face-lock/face-lock.css">
 </head>
 <body>
   <!-- HUD icon sprite (reference icons) -->
@@ -771,6 +772,12 @@
         <label>คุณภาพ JPEG<input id="s-snapshotQuality" type="number" min="0.3" max="1" step="0.05"></label>
         <label>คำเรียกให้ดู (บรรทัดละคำ)<textarea id="s-triggerWords" rows="5"></textarea></label>
         <button id="s-trigger-save" class="btn small primary">บันทึกคำเรียก</button>
+        <hr>
+        <p>ล็อกด้วยใบหน้า</p>
+        <p class="dim">สแกนใบหน้าทุกครั้งที่เปิด JARVIS · ตรวจในเครื่องนี้เท่านั้น ไม่เก็บรูปถ่าย · กันคนอื่นมาแอบใช้ได้ แต่ไม่ได้แน่นหนาเท่าระบบล็อกของ Windows</p>
+        <div class="row"><span id="face-status" class="dim"></span></div>
+        <label id="s-face-pin-wrap">รหัส PIN ปัจจุบัน (ต้องใส่ก่อนลงทะเบียนใหม่ เปิด ปิด หรือลบ)<input id="s-face-pin" type="password" inputmode="numeric" maxlength="6" autocomplete="off"></label>
+        <div class="row"><button id="s-face-enrol" class="btn small primary"></button><button id="s-face-toggle" class="btn small"></button><button id="s-face-remove" class="btn small danger">ลบข้อมูลใบหน้า</button></div>
       </div>
       <div class="stab" id="stab-handsfree" hidden>
         <p class="dim">พูด “จาร์วิส” หรือ “Hey Jarvis” แล้วสั่งงานได้เลยโดยไม่ต้องกดอะไร · เปิด/ปิด: ปุ่มคลื่นเสียงมุมซ้ายบน หรือ Ctrl+Shift+H</p>

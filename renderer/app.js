@@ -16,6 +16,7 @@ import { sfx, setSfxEnabled, greetingLine } from './sfx.js';
 import { el, blockCard, renderForTab, TAB_FOR_KIND } from './blocks.js';
 import { Mic, webSpeechOnce } from './audio/mic.js';
 import { Vision, listDevices } from './vision.js';
+import { faceGate, enrolFace } from './face-lock/face-lock.js';
 import { HandsFree, ST as HF } from './handsfree/controller.js';
 import { OwwEngine } from './handsfree/engine.js';
 import { parseCommand, wantsScreenLook, screenTarget } from './handsfree/commands.js';
@@ -2159,6 +2160,55 @@ async function fillDevices() {
   await fill($('s-cameraDeviceId'), 'videoinput', S.settings.cameraDeviceId);
 }
 
+/** Settings › Camera: the state of the face lock and which buttons apply. */
+async function refreshFaceStatus() {
+  const st = await api.invoke('face:status');
+  $('face-status').textContent = !st.enrolled ? 'ยังไม่ได้ลงทะเบียนใบหน้า' : st.enabled ? '✓ เปิดอยู่ จะสแกนตอนเปิดแอปครั้งถัดไป' : 'ลงทะเบียนแล้ว แต่ปิดอยู่';
+  $('s-face-pin-wrap').hidden = !st.enrolled;
+  $('s-face-enrol').textContent = st.enrolled ? 'ลงทะเบียนใหม่' : 'ลงทะเบียนใบหน้า';
+  $('s-face-toggle').hidden = !st.enrolled;
+  $('s-face-remove').hidden = !st.enrolled;
+  $('s-face-toggle').textContent = st.enabled ? 'ปิดการล็อก' : 'เปิดการล็อก';
+}
+
+function wireFaceSettings() {
+  const need = (r) => { if (!r.ok) throw new Error(r.error); };
+  const run = (id, fn) => {
+    $(id).onclick = async () => {
+      const pin = $('s-face-pin').value;
+      $('s-face-pin').value = '';
+      $(id).disabled = true;
+      try {
+        const text = await fn(await api.invoke('face:status'), pin);
+        if (text) notice(text, 'info', null, 5000);
+      } catch (err) {
+        notice(err.message, 'error');
+      } finally {
+        $(id).disabled = false;
+        refreshFaceStatus().catch(failed);
+      }
+    };
+  };
+  run('s-face-enrol', async (st, currentPin) => {
+    if (st.enrolled) need(await api.invoke('face:check-pin', currentPin));
+    if (!st.ready) {
+      $('face-status').textContent = 'กำลังดาวน์โหลดตัวอ่านใบหน้า (ราว 40 MB ครั้งแรกครั้งเดียว)…';
+      need(await api.invoke('face:install'));
+    }
+    const r = await enrolFace(api, { deviceId: st.cameraDeviceId, currentPin });
+    if (r.error) throw new Error(r.error);
+    return r.ok ? 'ลงทะเบียนใบหน้าแล้ว เปิดแอปครั้งถัดไปจะสแกนก่อนเข้าใช้งาน' : '';
+  });
+  run('s-face-toggle', async (st, pin) => {
+    need(await api.invoke('face:enable', { on: !st.enabled, pin }));
+    return st.enabled ? 'ปิดการล็อกด้วยใบหน้าแล้ว' : 'เปิดการล็อกด้วยใบหน้าแล้ว';
+  });
+  run('s-face-remove', async (_st, pin) => {
+    need(await api.invoke('face:remove', pin));
+    return 'ลบข้อมูลใบหน้าแล้ว';
+  });
+}
+
 async function refreshInstallStatus() {
   const st = await api.invoke('stt:status');
   const w = st.whisper;
@@ -2173,6 +2223,7 @@ async function refreshInstallStatus() {
 
 function openSettings(tab = 'claude') {
   fillSettings();
+  refreshFaceStatus().catch(failed);
   fillDevices();
   refreshInstallStatus();
   if (sections.current !== 'settings') sections.show('settings');
@@ -2327,6 +2378,7 @@ function wireSettings() {
     refreshInstallStatus();
     if (r.ok && vision.on) vision.initDetectors();
   };
+  wireFaceSettings();
   $('s-typhoon-save').onclick = async () => {
     const key = $('s-typhoon-key').value.trim();
     await api.invoke('stt:set-typhoon-key', key).then(() => notice(key ? 'บันทึก Typhoon key (เข้ารหัส) แล้ว' : 'ลบ Typhoon key แล้ว'), (err) => notice(err.message, 'error'));
@@ -2886,6 +2938,8 @@ function wireDom() {
 // ---------------- boot ----------------
 
 (async function boot() {
+  // Face lock first (when on): until it opens, the main process refuses every other request.
+  const lock = await faceGate(api);
   // Cinematic boot sequence; the rest of startup continues underneath it.
   const bootDone = runBoot({ home });
   sfx.bindUi(); // hover ticks + click blips on buttons and cards
@@ -2921,6 +2975,7 @@ function wireDom() {
   $('btn-sfx').classList.toggle('on', S.settings.sfx);
   $('btn-sfx').setAttribute('aria-pressed', String(!!S.settings.sfx));
   refreshState();
+  if (lock.unreadable) notice('อ่านข้อมูลล็อกใบหน้าไม่ได้ ระบบล็อกจึงปิดอยู่ ลงทะเบียนใหม่ได้ใน Settings › กล้อง', 'warn', null, 0);
   if (!init.snapshot.cwd) addSystemMsg('สวัสดีครับ เลือกโฟลเดอร์โปรเจกต์ (📁) แล้วพิมพ์หรือกด 🎙 เพื่อเริ่มคุยกับ JARVIS');
   else addSystemMsg(`โฟลเดอร์งาน: ${init.snapshot.cwd}`);
   await setupTts().catch((err) => { startupChecks.report('voice', false, err.message); throw err; });

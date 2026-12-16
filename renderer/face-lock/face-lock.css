@@ -1,0 +1,89 @@
+/* Face lock (face-lock.js): scan at launch and registration. Colours come from the active style's tokens. */
+.fl {
+  --fl: var(--accent);
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 24px;
+  border: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-1);
+  background: radial-gradient(ellipse 60% 55% at 50% 42%, color-mix(in srgb, var(--fl) 9%, var(--bg-0)), var(--bg-0) 72%);
+  font-family: var(--font-ui);
+  outline: none;
+  animation: fl-in 400ms var(--ease);
+  transition: opacity 600ms var(--ease);
+}
+html[data-style="hud"] .fl { --fl: var(--teal-hot); } /* there the accent is orange = attention */
+.fl::backdrop { background: none; }
+.fl.out { opacity: 0; }
+.fl-probe { color: var(--fl); }
+
+.fl-head { position: absolute; top: 32px; left: 40px; display: flex; align-items: baseline; gap: 16px; font-family: 'Rajdhani', var(--font-ui); }
+.fl-head b { font-weight: 500; font-size: 18px; letter-spacing: 0.3em; }
+.fl-head span { font-size: 12px; letter-spacing: 0.24em; color: var(--text-2); }
+.fl-win { position: absolute; top: 24px; right: 32px; display: flex; gap: 4px; }
+.fl-ico { width: 36px; height: 36px; border: 0; border-radius: 6px; background: none; color: var(--text-2); font-size: 14px; cursor: pointer; }
+.fl-ico:hover { background: var(--surface-2); color: var(--text-1); }
+
+.fl-stage { position: relative; width: min(58vh, 560px); aspect-ratio: 1; flex: none; transition: transform 650ms var(--ease); }
+.fl.out .fl-stage { transform: scale(1.12); }
+.fl-canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.fl-video { /* radius 37% of the stage: the same circle the canvas draws */
+  position: absolute; left: 13%; top: 13%; width: 74%; height: 74%;
+  border-radius: 50%; object-fit: cover; transform: scaleX(-1);
+  opacity: 0; filter: saturate(0.35) contrast(1.05) brightness(0.65);
+  transition: opacity 500ms var(--ease), filter 400ms var(--ease);
+}
+.fl.live .fl-video { opacity: 1; }
+.fl[data-mood="ok"] .fl-video { filter: none; }
+
+.fl-state { margin-top: 8px; font-family: 'Rajdhani', var(--font-ui); font-weight: 500; font-size: 20px; letter-spacing: 0.36em; padding-left: 0.36em; color: var(--fl); }
+.fl[data-mood="bad"] .fl-state { color: var(--error); }
+.fl-hint { margin: 6px 0 0; min-height: 24px; font-size: 16px; color: var(--text-1); text-align: center; }
+
+.fl-steps { list-style: none; display: flex; margin: 28px 0 0; padding: 0; }
+.fl-steps li { position: relative; width: 132px; display: flex; flex-direction: column; align-items: center; color: var(--text-3); transition: color var(--mid) var(--ease); }
+.fl-steps li + li::before { content: ''; position: absolute; top: 14px; right: calc(50% + 22px); width: 88px; height: 1px; background: var(--border-hover); }
+.fl-steps li.done + li::before { background: var(--fl); }
+.fl-steps i { width: 28px; height: 28px; display: grid; place-items: center; border: 1px solid var(--border-hover); border-radius: 50%; font: 500 13px 'Rajdhani', sans-serif; }
+.fl-steps b { margin-top: 8px; font-size: 13px; font-weight: 500; }
+.fl-steps span { font: 500 11px 'Rajdhani', sans-serif; letter-spacing: 0.2em; padding-left: 0.2em; }
+.fl-steps li.now { color: var(--text-1); }
+.fl-steps li.now i { border-color: var(--fl); color: var(--fl); box-shadow: 0 0 14px color-mix(in srgb, var(--fl) 45%, transparent); }
+.fl-steps li.done { color: var(--text-2); }
+.fl-steps li.done i { border-color: var(--fl); background: var(--fl); color: var(--bg-0); }
+
+.fl-swap { margin-top: 24px; height: 36px; padding: 0 20px; border: 1px solid var(--border-hover); border-radius: 18px; background: none; color: var(--text-2); font: inherit; cursor: pointer; transition: color var(--fast) var(--ease), border-color var(--fast) var(--ease); }
+.fl-swap:hover { color: var(--text-1); border-color: var(--fl); }
+.fl button:focus-visible { outline: 1px solid var(--fl); outline-offset: 2px; }
+
+.fl-pin { position: absolute; inset: 13%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; }
+.fl-pin-title { font-size: 13px; color: var(--text-2); }
+.fl-cells { display: flex; gap: 12px; }
+.fl-cells i { width: 12px; height: 12px; border: 1px solid var(--fl); border-radius: 50%; transition: background var(--fast) var(--ease); }
+.fl-cells i.on { background: var(--fl); box-shadow: 0 0 10px color-mix(in srgb, var(--fl) 60%, transparent); }
+.fl[data-mood="bad"] .fl-cells { animation: fl-shake 320ms var(--ease); }
+.fl[data-mood="bad"] .fl-cells i { border-color: var(--error); }
+.fl-pad { display: grid; grid-template-columns: repeat(3, clamp(36px, 5.4vh, 52px)); gap: clamp(4px, 0.8vh, 8px); }
+.fl-pad button { aspect-ratio: 1; padding: 0; border: 1px solid var(--border); border-radius: 50%; background: var(--surface); color: var(--text-1); font: 500 18px 'Rajdhani', sans-serif; cursor: pointer; }
+.fl-pad button:hover { border-color: var(--fl); background: var(--surface-2); }
+.fl-pad .none { visibility: hidden; }
+
+@keyframes fl-in { from { opacity: 0; } }
+@keyframes fl-shake { 25% { transform: translateX(-8px); } 50% { transform: translateX(7px); } 75% { transform: translateX(-4px); } }
+@media (max-height: 800px) {
+  .fl-stage { width: 52vh; }
+  .fl-steps { margin-top: 16px; }
+  .fl-swap { margin-top: 14px; }
+}
+@media (prefers-reduced-motion: reduce) { .fl, .fl[data-mood="bad"] .fl-cells { animation: none; } }
+html[data-motion="reduced"] .fl, html[data-motion="reduced"] .fl .fl-cells { animation: none; }
