@@ -136,3 +136,15 @@ test('HybridTts: when Edge fails twice the local voice answers and the bytes are
   assert.equal(out.toString(), 'local');
   assert.equal(out.local, true);
 });
+
+test('HybridTts: without a local Thai voice Edge is asked again, so no sentence and no minute goes silent', async () => {
+  let calls = 0;
+  const edge = { synthesize: async () => { if (++calls <= 2) throw new Error('down'); return Buffer.from('mp3'); } };
+  const fallback = { synthesize: async () => { throw new Error('NO_THAI_VOICE'); }, voices: async () => [], dispose() {} };
+  const h = new HybridTts({ edge, fallback });
+  const opts = { voice: 'th-TH-NiwatNeural' };
+  assert.equal((await h.synthesize('หนึ่ง', opts)).toString(), 'mp3');
+  assert.equal(h.edgeDownUntil, 0);
+  h.edgeDownUntil = Date.now() + 60000; // another sentence of the same reply started the cooldown
+  assert.equal((await h.synthesize('สอง', opts)).toString(), 'mp3');
+});

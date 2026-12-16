@@ -378,6 +378,22 @@ test('hands-free auto-start: an old saved "off" is migrated once, a later "off" 
   }
 });
 
+test('voice barge-in: an old saved "on" is migrated once, a later "on" is kept', () => {
+  const fs = require('fs');
+  const path = require('path');
+  const { SettingsStore } = require('../lib/settings');
+  const dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'jarvis-hf-'));
+  try {
+    fs.writeFileSync(path.join(dir, 'settings.json'), JSON.stringify({ handsFreeBargeVoice: true, handsFreeAutoVersion: 1, permModeVersion: 2 }));
+    const store = new SettingsStore(dir);
+    assert.strictEqual(store.get().handsFreeBargeVoice, false);
+    store.update({ handsFreeBargeVoice: true });
+    assert.strictEqual(new SettingsStore(dir).get().handsFreeBargeVoice, true);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('tray icon is a valid PNG', () => {
   const png = trayIconPng(32, { live: true });
   assert.deepStrictEqual([...png.subarray(0, 8)], [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);

@@ -10,11 +10,21 @@ const FRAME_MS = 45;
 const WIDTH = 640; // size of the copy used for detection
 const IDLE_MS = 60000; // nobody in view for this long: the camera goes off
 const PIN_LEN = 6;
-const TICKS = 120;
 
 const SCAN_STEPS = [['ค้นหา', 'LOCATE'], ['อ่านใบหน้า', 'MAP'], ['กะพริบตา', 'LIVENESS'], ['ยืนยันตัวตน', 'VERIFY']];
 const ENROL_STEPS = [['มองตรง', 'FRONT'], ['หันซ้าย', 'LEFT'], ['หันขวา', 'RIGHT'], ['ตั้งรหัส PIN', 'BACKUP']];
 const CAM_ERR = { NotAllowedError: 'ไม่ได้รับอนุญาตให้ใช้กล้อง', NotReadableError: 'กล้องถูกโปรแกรมอื่นใช้อยู่', NotFoundError: 'ไม่พบกล้อง' };
+// camera frame pieces (same look as the camera viewer): one corner and one top/bottom notch, mirrored by CSS
+const CORNER = '<path class="c" d="M3 96V24L24 3h72"/><path class="w" d="M3 60V30"/><path class="w" d="M30 3h30"/>'
+  + '<path class="t" d="M13 74V29l16-16h45"/><path class="r" d="M22 118V92l12-12"/><rect class="rf" x="102" y="1" width="14" height="4"/>';
+const NOTCH = '<path class="c" d="M0 2h70l16 16h148l16-16h70"/><path class="t" d="M96 26h128"/><path class="wf" d="M152 5h16l-8 9z"/>';
+const RAIL = '<path class="r" d="M2 0v80l22 22v96l-22 22v80M24 150h22"/><rect class="rf" x="46" y="146" width="8" height="8"/>'
+  + '<rect class="rf" x="0" y="76" width="6" height="6"/><rect class="rf" x="0" y="218" width="6" height="6"/><path class="t" d="M10 108v84"/>';
+const svg = (cls, w, hgt, body) => `<svg class="${cls}" viewBox="0 0 ${w} ${hgt}" aria-hidden="true">${body}</svg>`;
+const HUD_FRAME = ['tl', 'tr', 'bl', 'br'].map((p) => svg(`fl-corner ${p}`, 120, 120, CORNER)).join('')
+  + ['l', 'r'].map((p) => svg(`fl-rail ${p}`, 56, 300, RAIL)).join('')
+  + ['top', 'bottom'].map((p) => svg(`fl-notch ${p}`, 320, 30, NOTCH)).join('');
+
 
 const h = (tag, cls, text) => {
   const n = document.createElement(tag);
@@ -73,7 +83,9 @@ class FaceScreen {
     this.video.playsInline = true;
     this.canvas = h('canvas', 'fl-canvas');
     this.canvas.setAttribute('aria-hidden', 'true');
-    stage.append(this.video, this.canvas, this._buildPin());
+    const hud = h('div', 'fl-hud');
+    hud.innerHTML = HUD_FRAME; // fixed markup above, no user text
+    stage.append(this.video, this.canvas, hud, this._buildPin());
 
     this.label = h('div', 'fl-state', 'INITIALIZING');
     this.hintEl = h('p', 'fl-hint', 'กำลังเตรียมกล้อง');
@@ -88,7 +100,9 @@ class FaceScreen {
     this.swap = h('button', 'fl-swap');
     this.swap.type = 'button';
     this.swap.hidden = !this.o.pinButton;
-    d.append(head, win, stage, this.label, this.hintEl, rail, this.swap);
+    const foot = h('div', 'fl-foot');
+    foot.append(this.label, this.hintEl, rail, this.swap);
+    d.append(stage, foot, head, win);
 
     d.addEventListener('cancel', (e) => e.preventDefault());
     d.addEventListener('close', () => { if (!this.closed) d.showModal(); }); // Esc may not dismiss the lock
@@ -114,6 +128,8 @@ class FaceScreen {
     const probe = h('i', 'fl-probe'); // --fl is a var() chain: read it as a resolved colour
     d.append(probe);
     this.colors.line = getComputedStyle(probe).color;
+    probe.className = 'fl-probe red';
+    this.colors.red = getComputedStyle(probe).color;
     probe.remove();
     this._draw = this._draw.bind(this);
     this.raf = requestAnimationFrame(this._draw);
@@ -282,74 +298,136 @@ class FaceScreen {
     if (this.closed) return;
     this.raf = requestAnimationFrame(this._draw);
     const c = this.canvas;
-    const size = c.clientWidth;
+    const W = c.clientWidth;
+    const H = c.clientHeight;
     const dpr = Math.min(2, devicePixelRatio || 1);
-    if (!size) return;
-    if (c.width !== Math.round(size * dpr)) c.width = c.height = Math.round(size * dpr);
+    if (!W || !H) return;
+    if (c.width !== Math.round(W * dpr) || c.height !== Math.round(H * dpr)) {
+      c.width = Math.round(W * dpr);
+      c.height = Math.round(H * dpr);
+    }
     const g = c.getContext('2d');
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    g.clearRect(0, 0, size, size);
-    const m = size / 2;
-    const r = size * 0.37; // edge of the camera circle (.fl-video)
+    g.clearRect(0, 0, W, H);
     const t = motionReduced() ? 0 : ts / 1000;
     this.shown += (this.progress - this.shown) * 0.12;
     g.strokeStyle = g.fillStyle = this.mood === 'bad' ? this.colors.bad : this.colors.line;
-
-    const arc = (rad, from, len, w, alpha) => {
-      g.globalAlpha = alpha;
-      g.lineWidth = w;
-      g.beginPath();
-      g.arc(m, m, rad, from, from + len);
-      g.stroke();
-    };
-    arc(r + 1, 0, Math.PI * 2, 1, 0.4);
-    // tick ring = progress, clockwise from the top
-    for (let i = 0; i < TICKS; i++) {
-      const on = (i + 0.5) / TICKS < this.shown;
-      const a = (i / TICKS) * Math.PI * 2 - Math.PI / 2;
-      const long = i % 10 === 0 ? 5 : 0;
-      g.globalAlpha = on ? 0.95 : 0.2;
-      g.lineWidth = on ? 2 : 1;
-      g.beginPath();
-      g.moveTo(m + Math.cos(a) * (r + 14), m + Math.sin(a) * (r + 14));
-      g.lineTo(m + Math.cos(a) * (r + 24 + long), m + Math.sin(a) * (r + 24 + long));
-      g.stroke();
-    }
-    // slow arcs turning against each other
-    for (let k = 0; k < 3; k++) arc(r + 38, t * 0.5 + (k * Math.PI * 2) / 3, 0.9, 1.5, 0.55);
-    for (let k = 0; k < 2; k++) arc(r + 46, -t * 0.3 + k * Math.PI, 1.5, 1, 0.3);
-
-    if (this.stream) this._face(g, m, r, t);
+    this._guide(g, W, H, t);
+    this._progress(g, W, H);
+    if (this.stream) this._face(g, W, H, t);
     g.globalAlpha = 1;
   }
 
-  /** Face points (mirrored like the video) and the scan line, inside the circle. */
-  _face(g, m, r, t) {
+  /** The oval that shows where to put the face; it turns slowly so it looks alive. */
+  _guide(g, W, H, t) {
+    const cx = W / 2;
+    const cy = H / 2;
+    const rx = H * 0.27;
+    const ry = H * 0.37;
+    g.save();
+    g.lineWidth = 2;
+    g.globalAlpha = 0.7;
+    g.setLineDash([H * 0.02, H * 0.014]);
+    g.lineDashOffset = -t * 18;
+    g.beginPath();
+    g.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+    g.stroke();
+    g.setLineDash([]);
+    g.globalAlpha = 0.9;
+    g.lineWidth = 3;
+    const tick = H * 0.03;
+    for (const [x, y, dx, dy] of [[cx, cy - ry, 0, 1], [cx, cy + ry, 0, -1], [cx - rx, cy, 1, 0], [cx + rx, cy, -1, 0]]) {
+      g.beginPath();
+      g.moveTo(x - dx * tick * 0.5, y - dy * tick * 0.5);
+      g.lineTo(x + dx * tick, y + dy * tick);
+      g.stroke();
+    }
+    g.restore();
+  }
+
+  /** Progress as a row of ticks along the bottom, filling from left to right. */
+  _progress(g, W, H) {
+    const n = 60;
+    const w = Math.min(W * 0.4, 520);
+    const x0 = (W - w) / 2;
+    const y = H - Math.max(44, H * 0.075);
+    const tickH = Math.max(8, H * 0.016);
+    for (let i = 0; i < n; i++) {
+      const on = (i + 0.5) / n < this.shown;
+      g.globalAlpha = on ? 0.95 : 0.2;
+      g.lineWidth = on ? 2 : 1;
+      const x = x0 + (i / (n - 1)) * w;
+      g.beginPath();
+      g.moveTo(x, y);
+      g.lineTo(x, y + (i % 10 === 0 ? tickH * 1.5 : tickH));
+      g.stroke();
+    }
+  }
+
+  /** Face points (mirrored like the video) and the scan line, over the frame. */
+  _face(g, W, H, t) {
     g.save();
     g.beginPath();
-    g.arc(m, m, r, 0, Math.PI * 2);
+    g.rect(0, 0, W, H);
     g.clip();
+    const y = H / 2 + Math.sin(t * 1.7) * H * 0.42; // scan line
     if (this.points) {
-      const s = (2 * r) / Math.min(this.size.width, this.size.height); // object-fit: cover
+      const s = Math.max(W / this.size.width, H / this.size.height); // object-fit: cover
       const w = this.size.width * s;
       const hgt = this.size.height * s;
-      g.globalAlpha = this.mood ? 1 : 0.85;
+      let x0 = Infinity;
+      let x1 = -Infinity;
+      let y0 = Infinity;
+      let y1 = -Infinity;
+      g.fillStyle = this.mood === 'bad' ? this.colors.bad : this.colors.line;
       for (let i = 0; i < this.points.length; i += 2) {
-        g.fillRect(m + w / 2 - this.points[i] * w - 0.9, m - hgt / 2 + this.points[i + 1] * hgt - 0.9, 1.8, 1.8);
+        const px = W / 2 + w / 2 - this.points[i] * w;
+        const py = H / 2 - hgt / 2 + this.points[i + 1] * hgt;
+        if (px < x0) x0 = px;
+        if (px > x1) x1 = px;
+        if (py < y0) y0 = py;
+        if (py > y1) y1 = py;
+        // points near the scan line flare up
+        const near = this.mood || !t ? 0 : Math.max(0, 1 - Math.abs(py - y) / 40);
+        g.globalAlpha = Math.min(1, (this.mood ? 1 : 0.7) + near * 0.5);
+        const d = 1.8 + near * 2.2;
+        g.fillRect(px - d / 2, py - d / 2, d, d);
       }
+      this._lock(g, x0, y0, x1, y1, t);
     }
     if (!this.mood && t) {
-      const y = m + Math.sin(t * 1.7) * r * 0.9;
-      const glow = g.createLinearGradient(0, y - 26, 0, y + 26);
+      const glow = g.createLinearGradient(0, y - 40, 0, y + 6);
       glow.addColorStop(0, 'transparent');
-      glow.addColorStop(0.5, this.colors.line);
-      glow.addColorStop(1, 'transparent');
-      g.globalAlpha = 0.16;
+      glow.addColorStop(1, this.colors.line);
+      g.globalAlpha = 0.22;
       g.fillStyle = glow;
-      g.fillRect(m - r, y - 26, r * 2, 52);
-      g.globalAlpha = 0.8;
+      g.fillRect(0, y - 40, W, 46); // trail behind the line
+      g.globalAlpha = 0.95;
       g.fillStyle = this.colors.line;
-      g.fillRect(m - r, y, r * 2, 1);
+      g.shadowColor = this.colors.line;
+      g.shadowBlur = 12;
+      g.fillRect(0, y, W, 1.5);
+    }
+    g.restore();
+  }
+
+  /** Target-lock brackets around the face; they breathe while scanning. */
+  _lock(g, x0, y0, x1, y1, t) {
+    const pad = 14 + (this.mood || !t ? 0 : Math.sin(t * 3) * 2);
+    const l = Math.max(12, Math.min(x1 - x0, y1 - y0) * 0.18);
+    x0 -= pad; y0 -= pad; x1 += pad; y1 += pad;
+    g.save();
+    g.globalAlpha = 0.95;
+    g.lineWidth = 2;
+    g.strokeStyle = this.mood === 'bad' ? this.colors.bad : this.colors.line;
+    g.shadowColor = g.strokeStyle;
+    g.shadowBlur = 8;
+    for (const [x, y, sx, sy] of [[x0, y0, 1, 1], [x1, y0, -1, 1], [x1, y1, -1, -1], [x0, y1, 1, -1]]) {
+      g.beginPath();
+      g.moveTo(x, y + sy * l);
+      g.lineTo(x, y);
+      g.lineTo(x + sx * l, y);
+      g.stroke();
     }
     g.restore();
   }

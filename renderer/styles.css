@@ -1344,50 +1344,137 @@ select option {
   color: var(--text-3);
 }
 
+/* MAKER › steps: progress on top, then the steps as cards across the whole width */
+.steps-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 14px 24px;
+  margin-bottom: 24px;
+}
+
+.steps-title {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 500;
+  line-height: 1.5;
+  color: var(--text-1);
+  text-wrap: balance;
+}
+
+.steps-count {
+  grid-column: 2;
+  font-size: 15px;
+  color: var(--accent);
+  white-space: nowrap;
+}
+
+.steps-bar {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 6px;
+}
+
+.steps-bar i {
+  flex: 1;
+  height: 4px;
+  background: var(--line);
+}
+
+.steps-bar i.done {
+  background: var(--accent-soft);
+}
+
+.steps-bar i.current {
+  background: var(--accent);
+}
+
 .steps-list {
   list-style: none;
   padding: 0;
   margin: 0;
-  counter-reset: s;
-  max-width: 900px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  gap: 16px;
 }
 
 .steps-list li {
-  counter-increment: s;
-  padding: 12px 16px 12px 56px;
-  position: relative;
-  border-left: 1px solid var(--line);
-  margin-bottom: 8px;
-  font-size: 15px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 20px 22px 22px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
   line-height: 1.7;
 }
 
-.steps-list li::before {
-  content: counter(s, decimal-leading-zero);
-  position: absolute;
-  left: 16px;
-  top: 12px;
+.step-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 34px;
+}
+
+.step-no {
   font-family: var(--font-mono);
+  font-size: 26px;
+  line-height: 1;
   color: var(--text-3);
+}
+
+.step-state {
   font-size: 13px;
+  color: var(--text-2);
+}
+
+.step-title {
+  font-size: 18px;
+  font-weight: 500;
+  line-height: 1.55;
+  color: var(--text-1);
+}
+
+.step-detail {
+  font-size: 15px;
+  color: var(--text-1);
+  opacity: 0.78;
 }
 
 .steps-list li.current {
-  border-left: 2px solid var(--accent);
-  background: var(--accent-ghost);
+  border-color: var(--accent);
+  background: var(--accent-faint);
 }
 
-.steps-list li.current::before {
+.steps-list li.current .step-no {
   color: var(--accent);
 }
 
-.steps-list li.done {
-  color: var(--text-3);
+.steps-list li.current .step-state {
+  padding: 2px 12px;
+  border-radius: var(--radius);
+  background: var(--accent);
+  color: var(--bg-0);
+  font-weight: 500;
+}
+
+.steps-list li.current .step-detail {
+  opacity: 0.92;
+}
+
+.steps-list li.done .step-title {
+  color: var(--text-2);
+  font-weight: 400;
 }
 
 .steps-list .warn {
-  color: var(--warning);
-  font-size: 13px;
+  margin-top: auto;
+  padding: 8px 12px;
+  border: 1px solid color-mix(in srgb, var(--warning) 45%, transparent);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--warning) 10%, transparent);
+  color: var(--text-1);
+  font-size: 14px;
 }
 
 table.bom {

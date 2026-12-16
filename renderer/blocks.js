@@ -25,19 +25,35 @@ function svg(tag, attrs = {}, text) {
 }
 
 export function renderSteps(data) {
-  const wrap = el('div');
-  if (data.title) wrap.append(el('div', { class: 'accent', text: data.title }));
+  const { steps } = data;
+  const total = steps.length;
+  const doneCount = steps.filter((s) => s.done).length;
+  const allDone = doneCount === total;
+  // same rule as the HOME step card: the given step, else the first one still open
+  const now = allDone ? -1 : data.current ? data.current - 1 : steps.findIndex((s) => !s.done);
+  const stateOf = (s, i) => (s.done ? 'done' : i === now ? 'current' : '');
+
+  const wrap = el('div', { class: 'steps' });
+  const head = el('div', { class: 'steps-head' });
+  if (data.title) head.append(el('h2', { class: 'steps-title', text: data.title }));
+  head.append(el('div', { class: 'steps-count', text: allDone ? `เสร็จครบ ${total} ขั้น` : `ขั้นที่ ${Math.min(total, now + 1)} จาก ${total}` }));
+  const bar = el('div', { class: 'steps-bar', 'aria-hidden': 'true' });
+  steps.forEach((s, i) => bar.append(el('i', { class: stateOf(s, i) })));
+  head.append(bar);
+
   const ol = el('ol', { class: 'steps-list' });
-  data.steps.forEach((s, i) => {
-    const li = el('li');
-    if (s.done) li.classList.add('done');
-    if (data.current === i + 1) li.classList.add('current');
-    li.append(el('div', { text: s.title }));
-    if (s.detail) li.append(el('div', { class: 'dim', text: s.detail }));
+  steps.forEach((s, i) => {
+    const state = stateOf(s, i);
+    const li = el('li', { class: state });
+    if (state === 'current') li.setAttribute('aria-current', 'step');
+    const top = el('div', { class: 'step-top' }, el('span', { class: 'step-no', text: String(i + 1) }));
+    if (state) top.append(el('span', { class: 'step-state', text: state === 'done' ? '✓ เสร็จแล้ว' : 'ขั้นนี้' }));
+    li.append(top, el('div', { class: 'step-title', text: s.title }));
+    if (s.detail) li.append(el('div', { class: 'step-detail', text: s.detail }));
     if (s.warning) li.append(el('div', { class: 'warn', text: '⚠ ' + s.warning }));
     ol.append(li);
   });
-  wrap.append(ol);
+  wrap.append(head, ol);
   return wrap;
 }
 

@@ -298,7 +298,10 @@ function createWindow() {
     // nobody can answer any more: deny what is open so the CLI doesn't wait for the timeout
     if (projects) projects.dropAllApprovals('ปิดหน้าต่างหลักแล้ว');
     openApprovals.length = 0;
-    if (orb) orb.destroy(); // last window gone → the app quits
+    if (orb) orb.destroy();
+    // Quit here, not on window-all-closed: the hidden overlay window would keep the app running
+    // without a window, and that instance then swallows every new launch.
+    app.quit();
   });
   // Hands-free: in tray mode a minimized window hides to the tray and keeps
   // listening; otherwise the renderer pauses wake listening while hidden

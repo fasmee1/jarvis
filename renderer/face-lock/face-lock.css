@@ -1,6 +1,7 @@
 /* Face lock (face-lock.js): scan at launch and registration. Colours come from the active style's tokens. */
 .fl {
-  --fl: var(--accent);
+  --fl: #19f0ee; /* cyber cyan, with red as the second colour */
+  --fl-red: #ff2438;
   position: fixed;
   inset: 0;
   width: 100vw;
@@ -16,36 +17,87 @@
   align-items: center;
   justify-content: center;
   color: var(--text-1);
-  background: radial-gradient(ellipse 60% 55% at 50% 42%, color-mix(in srgb, var(--fl) 9%, var(--bg-0)), var(--bg-0) 72%);
+  background: #020709;
   font-family: var(--font-ui);
   outline: none;
   animation: fl-in 400ms var(--ease);
   transition: opacity 600ms var(--ease);
 }
-html[data-style="hud"] .fl { --fl: var(--teal-hot); } /* there the accent is orange = attention */
 .fl::backdrop { background: none; }
 .fl.out { opacity: 0; }
 .fl-probe { color: var(--fl); }
+.fl-probe.red { color: var(--fl-red); }
 
 .fl-head { position: absolute; top: 32px; left: 40px; display: flex; align-items: baseline; gap: 16px; font-family: 'Rajdhani', var(--font-ui); }
-.fl-head b { font-weight: 500; font-size: 18px; letter-spacing: 0.3em; }
+.fl-head b { font-weight: 600; font-size: 20px; letter-spacing: 0.3em; text-shadow: 0 0 12px var(--fl); }
+.fl-head span { color: var(--fl-red) !important; }
 .fl-head span { font-size: 12px; letter-spacing: 0.24em; color: var(--text-2); }
 .fl-win { position: absolute; top: 24px; right: 32px; display: flex; gap: 4px; }
 .fl-ico { width: 36px; height: 36px; border: 0; border-radius: 6px; background: none; color: var(--text-2); font-size: 14px; cursor: pointer; }
 .fl-ico:hover { background: var(--surface-2); color: var(--text-1); }
 
-.fl-stage { position: relative; width: min(58vh, 560px); aspect-ratio: 1; flex: none; transition: transform 650ms var(--ease); }
+.fl-stage { position: absolute; inset: 0; width: 100%; height: 100%; transition: transform 650ms var(--ease); } /* the frame fills the whole screen */
 .fl.out .fl-stage { transform: scale(1.12); }
 .fl-canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-.fl-video { /* radius 37% of the stage: the same circle the canvas draws */
-  position: absolute; left: 13%; top: 13%; width: 74%; height: 74%;
-  border-radius: 50%; object-fit: cover; transform: scaleX(-1);
-  opacity: 0; filter: saturate(0.35) contrast(1.05) brightness(0.65);
+.fl-video { /* fills the whole frame, like the camera viewer */
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  border-radius: 0; object-fit: cover; transform: scaleX(-1);
+  opacity: 0; filter: none;
   transition: opacity 500ms var(--ease), filter 400ms var(--ease);
 }
 .fl.live .fl-video { opacity: 1; }
 .fl[data-mood="ok"] .fl-video { filter: none; }
 
+/* backdrop: fine grid fading out from the centre, and a slow breathing glow behind the stage */
+.fl::before {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  background-image:
+    linear-gradient(color-mix(in srgb, var(--fl) 7%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in srgb, var(--fl) 7%, transparent) 1px, transparent 1px);
+  background-size: 56px 56px;
+  -webkit-mask-image: radial-gradient(ellipse 70% 65% at 50% 46%, #000, transparent 85%);
+  mask-image: radial-gradient(ellipse 70% 65% at 50% 46%, #000, transparent 85%);
+}
+.fl::after { /* faint scan lines over the whole screen */
+  content: ''; position: absolute; inset: 0; pointer-events: none; opacity: 0.5;
+  background: repeating-linear-gradient(to bottom, transparent 0 3px, color-mix(in srgb, var(--fl) 4%, transparent) 3px 4px);
+}
+.fl > * { position: relative; z-index: 1; }
+.fl > .fl-head, .fl > .fl-win, .fl > .fl-stage, .fl > .fl-foot { position: absolute; }
+.fl-stage::before {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  box-shadow: 0 0 70px color-mix(in srgb, var(--fl) 28%, transparent), 0 0 30px color-mix(in srgb, var(--fl-red) 18%, transparent), inset 0 0 40px rgba(2, 14, 18, 0.55), inset 0 0 14px color-mix(in srgb, var(--fl) 35%, transparent);
+  animation: fl-breathe 3.2s ease-in-out infinite;
+}
+.fl[data-mood="bad"] .fl-stage::before { box-shadow: 0 0 60px color-mix(in srgb, var(--error) 35%, transparent), inset 0 0 40px color-mix(in srgb, var(--error) 18%, transparent); }
+/* camera frame over the feed: corners and notches, same look as the camera viewer */
+.fl-hud { position: absolute; inset: 0; pointer-events: none; border: 1px solid color-mix(in srgb, var(--fl) 55%, transparent); }
+.fl-hud svg { position: absolute; overflow: visible; fill: none; }
+.fl-hud .c { stroke: var(--fl); stroke-width: 3; filter: drop-shadow(0 0 5px var(--fl)); }
+.fl-hud .w { stroke: #E8FFFF; stroke-width: 5; filter: drop-shadow(0 0 5px #A4FFFF); }
+.fl-hud .t { stroke: color-mix(in srgb, var(--fl) 70%, transparent); stroke-width: 1.5; stroke-dasharray: 14 5; }
+.fl-hud .r { stroke: var(--fl-red); stroke-width: 2; filter: drop-shadow(0 0 4px var(--fl-red)); }
+.fl-hud .rf { fill: var(--fl-red); filter: drop-shadow(0 0 4px var(--fl-red)); }
+.fl-hud .wf { fill: #E8FFFF; filter: drop-shadow(0 0 4px #A4FFFF); }
+.fl-corner { width: clamp(64px, 11vh, 110px); height: clamp(64px, 11vh, 110px); }
+.fl-rail { top: calc(50% - 150px); width: 56px; height: 300px; }
+.fl-rail.l { left: 8px; }
+.fl-rail.r { right: 8px; transform: scaleX(-1); }
+.fl-corner.tl { left: 6px; top: 6px; }
+.fl-corner.tr { right: 6px; top: 6px; transform: scaleX(-1); }
+.fl-corner.bl { left: 6px; bottom: 6px; transform: scaleY(-1); }
+.fl-corner.br { right: 6px; bottom: 6px; transform: scale(-1); }
+.fl-notch { left: calc(50% - 130px); width: 260px; height: auto; }
+.fl-notch.top { top: 4px; }
+.fl-notch.bottom { bottom: 4px; transform: scaleY(-1); }
+.fl[data-mood="bad"] .fl-hud .c, .fl[data-mood="bad"] .fl-hud .t { stroke: var(--error); filter: drop-shadow(0 0 5px var(--error)); }
+.fl[data-mood="bad"] .fl-hud { border-color: var(--error); }
+/* status text sits over the bottom of the camera; the step rail is hidden to keep the screen clear */
+.fl-foot { position: absolute; left: 0; right: 0; bottom: 0; z-index: 2; display: flex; flex-direction: column; align-items: center; padding: 56px 24px 28px; background: linear-gradient(transparent, rgba(2, 8, 12, 0.78)); pointer-events: none; }
+.fl-foot .fl-swap { pointer-events: auto; }
+.fl .fl-foot .fl-steps { display: none; }
+.fl-state { text-shadow: 0 0 14px color-mix(in srgb, var(--fl) 70%, transparent); }
+.fl-steps li.done + li::before { box-shadow: 0 0 8px var(--fl); }
 .fl-state { margin-top: 8px; font-family: 'Rajdhani', var(--font-ui); font-weight: 500; font-size: 20px; letter-spacing: 0.36em; padding-left: 0.36em; color: var(--fl); }
 .fl[data-mood="bad"] .fl-state { color: var(--error); }
 .fl-hint { margin: 6px 0 0; min-height: 24px; font-size: 16px; color: var(--text-1); text-align: center; }
@@ -58,7 +110,7 @@ html[data-style="hud"] .fl { --fl: var(--teal-hot); } /* there the accent is ora
 .fl-steps b { margin-top: 8px; font-size: 13px; font-weight: 500; }
 .fl-steps span { font: 500 11px 'Rajdhani', sans-serif; letter-spacing: 0.2em; padding-left: 0.2em; }
 .fl-steps li.now { color: var(--text-1); }
-.fl-steps li.now i { border-color: var(--fl); color: var(--fl); box-shadow: 0 0 14px color-mix(in srgb, var(--fl) 45%, transparent); }
+.fl-steps li.now i { border-color: var(--fl-red); color: var(--fl-red); box-shadow: 0 0 14px var(--fl-red); }
 .fl-steps li.done { color: var(--text-2); }
 .fl-steps li.done i { border-color: var(--fl); background: var(--fl); color: var(--bg-0); }
 
@@ -66,7 +118,7 @@ html[data-style="hud"] .fl { --fl: var(--teal-hot); } /* there the accent is ora
 .fl-swap:hover { color: var(--text-1); border-color: var(--fl); }
 .fl button:focus-visible { outline: 1px solid var(--fl); outline-offset: 2px; }
 
-.fl-pin { position: absolute; inset: 13%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; }
+.fl-pin { position: absolute; inset: 0; background: rgba(2, 10, 14, 0.72); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; }
 .fl-pin-title { font-size: 13px; color: var(--text-2); }
 .fl-cells { display: flex; gap: 12px; }
 .fl-cells i { width: 12px; height: 12px; border: 1px solid var(--fl); border-radius: 50%; transition: background var(--fast) var(--ease); }
@@ -79,11 +131,8 @@ html[data-style="hud"] .fl { --fl: var(--teal-hot); } /* there the accent is ora
 .fl-pad .none { visibility: hidden; }
 
 @keyframes fl-in { from { opacity: 0; } }
+@keyframes fl-breathe { 50% { opacity: 0.45; } }
 @keyframes fl-shake { 25% { transform: translateX(-8px); } 50% { transform: translateX(7px); } 75% { transform: translateX(-4px); } }
-@media (max-height: 800px) {
-  .fl-stage { width: 52vh; }
-  .fl-steps { margin-top: 16px; }
-  .fl-swap { margin-top: 14px; }
-}
-@media (prefers-reduced-motion: reduce) { .fl, .fl[data-mood="bad"] .fl-cells { animation: none; } }
-html[data-motion="reduced"] .fl, html[data-motion="reduced"] .fl .fl-cells { animation: none; }
+
+@media (prefers-reduced-motion: reduce) { .fl, .fl[data-mood="bad"] .fl-cells, .fl-stage::before { animation: none; } }
+html[data-motion="reduced"] .fl, html[data-motion="reduced"] .fl .fl-cells, html[data-motion="reduced"] .fl-stage::before { animation: none; }
