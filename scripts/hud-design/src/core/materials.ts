@@ -77,7 +77,9 @@ export interface RingOptions {
   pad?: number;
 }
 
-export type RingMesh = Mesh<RingGeometry, ShaderMaterial> & { userData: { spin: number } };
+/** pop: the ring follows the energy ring's size loop; tune: which loop curve brightens it; base: its rest intensity. */
+export type RingTune = 'tick' | 'data' | 'far';
+export type RingMesh = Mesh<RingGeometry, ShaderMaterial> & { userData: { spin: number; pop?: boolean; tune?: RingTune; base?: number } };
 
 /** A procedural ring: real annulus geometry + the hologram shader. */
 export function createRing(o: RingOptions): RingMesh {

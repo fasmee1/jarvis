@@ -13,6 +13,11 @@ export interface FrameContext {
   audio: AudioFrame;
   /** Background behind the orb: live 0..1, and the share of light flowing into the orb. */
   board: { live: number; light: number };
+  /**
+   * The orb's reference loop (renderer/ui/orb-loop.js) and how much of it shows (w, 0..1: full while
+   * idle, fading out while listening / thinking / speaking). Absent while the boot intro runs.
+   */
+  loop?: { ring: number; tick: number; data: number; far: number; w: number };
 }
 
 export interface Updatable {

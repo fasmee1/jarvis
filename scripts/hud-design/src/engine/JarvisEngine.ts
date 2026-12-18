@@ -3,6 +3,7 @@ import { Group,
 import { FRAME } from '../core/coords';
 import { shared } from '../core/sharedUniforms';
 import { boardBlur, boardMotion, designFrameStep } from'../../../../renderer/ui/design-state.js';
+import { orbLoop } from '../../../../renderer/ui/orb-loop.js';
 import { AnimationManager, type FrameContext } from '../systems/AnimationManager';
 import type { AudioSource } from '../systems/AudioSource';
 import type { JarvisStateManager } from '../systems/JarvisStateManager';
@@ -73,6 +74,8 @@ export class JarvisEngine {
   private mouseSmooth = new Vector2();
   private quality = 0;
   private breathPhase = 0;
+  /** Seconds into the orb's reference loop (counts from the moment the boot intro is done). */
+  private loopT = 0;
   readonly intro: IntroSequence;
   private introSound: IntroSound | null = null;
   private perfTimer = 0;
@@ -485,7 +488,15 @@ export class JarvisEngine {
     this.camera.position.y = (this.mouseSmooth.y * 0.5 + Math.cos(shared.uBoardTime.value * 0.11) * 0.08) * drift;
     this.camera.lookAt(0, 0, 0);
 
-    return { dt, t, params: p, audio: this.audio.frame, breath, board: { live, light: board.light } };
+    // the orb's reference loop: full while idle, gone while the voice / work looks take over
+    let loop: FrameContext['loop'];
+    if (this.intro?.done) {
+      this.loopT += dt;
+      const busy = Math.min(1, Math.max(p.waveform, p.activity * 1.25, p.outerScan, p.alert));
+      loop = { ...orbLoop(this.loopT), w: this.reduced ? 0 : 1 - busy };
+    }
+
+    return { dt, t, params: p, audio: this.audio.frame, breath, board: { live, light: board.light }, loop };
   };
 
   /** Adaptive quality: step down when the frame rate stays low. */

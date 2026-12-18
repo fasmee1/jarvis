@@ -1,5 +1,5 @@
 import { Group } from 'three';
-import { createRing, type RingMesh, type RingOptions } from '../core/materials';
+import { createRing, type RingMesh, type RingOptions, type RingTune } from '../core/materials';
 import { hueColor } from '../core/palette';
 import { IndicatorField, type Indicator } from './DigitalIndicators';
 import type { FrameContext, Updatable } from '../systems/AnimationManager';
@@ -7,7 +7,11 @@ import type { FrameContext, Updatable } from '../systems/AnimationManager';
 /** Fraction of radius the outer dashed ring grows/shrinks while breathing. */
 export const BREATH_AMPLITUDE = 0.06;
 
-type Spec = RingOptions & { spin: number; key?: string };
+type Spec = RingOptions & { spin: number; key?: string; pop?: boolean; tune?: RingTune };
+
+/** How strongly each loop curve (0..1, resting about 0.3) brightens the rings that follow it. */
+const TUNE_GAIN: Record<RingTune, number> = { tick: 2.0, data: 1.8, far: 1.2 };
+const TUNE_REST = 0.3;
 
 /**
  * LAYER 2 — mechanical ring assembly (inside the energy ring)
@@ -36,35 +40,38 @@ export class MechanicalRings implements Updatable {
 
     const layer2: Spec[] = [
       // precision ticks just outside the inner disc
-      { inner: 0.79, outer: 0.89, color: white, intensity: 0.75, segments: 120, duty: 0.22, arcs: 4, arcDuty: 0.86, arcPhase: 0.06, spin: -0.07, z: 0.4 },
-      { inner: 0.8, outer: 0.84, color: cyan, intensity: 0.6, segments: 24, duty: 0.08, spin: -0.07, z: 0.4 },
-      { inner: 0.935, outer: 0.946, color: cyan, intensity: 0.75, spin: 0.04, segments: 3, duty: 0.9, z: 0.38 },
-      { inner: 1.01, outer: 1.02, color: teal, intensity: 2.2, segments: 6, duty: 0.92, spin: -0.03, z: 0.36 },
-      { inner: 1.06, outer: 1.1, color: cyan, intensity: 0.35, segments: 72, duty: 0.5, segVar: 1, spin: 0.09, z: 0.36, key: 'blocks' },
-      { inner: 0.95, outer: 1.15, color: teal, intensity: 0.55, profile: 1, spin: 0, z: 0.34, key: 'innerGlow' },
+      { inner: 0.79, outer: 0.89, color: white, intensity: 0.75, segments: 120, duty: 0.22, arcs: 4, arcDuty: 0.86, arcPhase: 0.06, spin: -0.07, z: 0.4, pop: true },
+      { inner: 0.8, outer: 0.84, color: cyan, intensity: 0.6, segments: 24, duty: 0.08, spin: -0.07, z: 0.4, pop: true },
+      { inner: 0.935, outer: 0.946, color: cyan, intensity: 0.75, spin: 0.04, segments: 3, duty: 0.9, z: 0.38, pop: true },
+      { inner: 1.01, outer: 1.02, color: teal, intensity: 2.2, segments: 6, duty: 0.92, spin: -0.03, z: 0.36, pop: true },
+      { inner: 1.06, outer: 1.1, color: cyan, intensity: 0.35, segments: 72, duty: 0.5, segVar: 1, spin: 0.09, z: 0.36, key: 'blocks', pop: true, tune: 'tick' },
+      { inner: 0.95, outer: 1.15, color: teal, intensity: 0.55, profile: 1, spin: 0, z: 0.34, key: 'innerGlow', pop: true },
     ];
 
     const layer4: Spec[] = [
-      { inner: 1.37, outer: 1.53, color: white, intensity: 0.95, segments: 180, duty: 0.32, arcs: 5, arcDuty: 0.4, arcPhase: 0.1, spin: 0.05, z: 0.18, key: 'calA' },
-      { inner: 1.39, outer: 1.46, color: bright, intensity: 0.7, segments: 180, duty: 0.3, arcs: 7, arcDuty: 0.22, arcPhase: 0.5, spin: -0.08, z: 0.18, key: 'calB' },
-      { inner: 1.355, outer: 1.363, color: cyan, intensity: 0.55, spin: 0.0, z: 0.17 },
+      { inner: 1.37, outer: 1.53, color: white, intensity: 0.95, segments: 180, duty: 0.32, arcs: 5, arcDuty: 0.4, arcPhase: 0.1, spin: 0.05, z: 0.18, key: 'calA', pop: true, tune: 'tick' },
+      { inner: 1.39, outer: 1.46, color: bright, intensity: 0.7, segments: 180, duty: 0.3, arcs: 7, arcDuty: 0.22, arcPhase: 0.5, spin: -0.08, z: 0.18, key: 'calB', pop: true, tune: 'tick' },
+      { inner: 1.355, outer: 1.363, color: cyan, intensity: 0.55, spin: 0.0, z: 0.17, pop: true },
       { inner: 1.58, outer: 1.592, color: cyan, intensity: 0.65, segments: 3, duty: 0.78, spin: -0.04, z: 0.16, travel: 0.8, travelSpeed: 0.12, travelCount: 3, travelLen: 14 },
-      { inner: 1.65, outer: 1.665, color: white, intensity: 0.5, segments: 64, duty: 0.12, arcs: 3, arcDuty: 0.3, spin: 0.11, z: 0.15, segFlicker: 2 },
+      { inner: 1.65, outer: 1.665, color: white, intensity: 0.5, segments: 64, duty: 0.12, arcs: 3, arcDuty: 0.3, spin: 0.11, z: 0.15, segFlicker: 2, tune: 'data' },
     ];
 
     const layer5: Spec[] = [
-      { inner: 1.6, outer: 2.42, color: teal, intensity: 0.65, profile: 1, spin: 0, z: -0.05, pad: 0.1, key: 'band' },
+      { inner: 1.6, outer: 2.42, color: teal, intensity: 0.65, profile: 1, spin: 0, z: -0.05, pad: 0.1, key: 'band', tune: 'data' },
       { inner: 1.98, outer: 2.06, color: cyan, color2: white, intensity: 1.05, segments: 20, duty: 0.56, segVar: 0.5, segFlicker: 1.2, travel: 0.9, travelSpeed: 0.07, travelCount: 2, travelLen: 9, spin: -0.035, z: 0.05, key: 'dashed' },
       { inner: 2.11, outer: 2.116, color: cyan, intensity: 0.35, spin: 0, z: 0.04 },
       { inner: 2.2, outer: 2.24, color: cyan, color2: white, intensity: 0.0, sweep: 0, sweepLen: 4, spin: 0, z: 0.04, key: 'outerScan' },
       { inner: 2.42, outer: 2.43, color: cyan, intensity: 0.4, segments: 2, duty: 0.92, spin: 0.02, z: 0.02 },
-      { inner: 2.74, outer: 2.745, color: cyan, intensity: 0.22, segments: 8, duty: 0.6, spin: -0.012, z: -0.1 },
-      { inner: 3.28, outer: 3.3, color: cyan, intensity: 0.35, segments: 260, duty: 0.22, arcs: 6, arcDuty: 0.55, spin: 0.008, z: -0.2 },
+      { inner: 2.74, outer: 2.745, color: cyan, intensity: 0.22, segments: 8, duty: 0.6, spin: -0.012, z: -0.1, tune: 'data' },
+      { inner: 3.28, outer: 3.3, color: cyan, intensity: 0.35, segments: 260, duty: 0.22, arcs: 6, arcDuty: 0.55, spin: 0.008, z: -0.2, tune: 'far' },
     ];
 
     for (const s of [...layer2, ...layer4, ...layer5]) {
       const ring = createRing(s);
       ring.userData.spin = s.spin;
+      ring.userData.pop = s.pop;
+      ring.userData.tune = s.tune;
+      ring.userData.base = s.intensity ?? 1;
       ring.renderOrder = s.key === 'band' ? 1 : s.key === 'innerGlow' ? 31 : 35;
       this.rings.push(ring);
       if (s.key) this.named.set(s.key, ring);
@@ -105,7 +112,7 @@ export class MechanicalRings implements Updatable {
     this.fields.push({ field, group, spin });
   }
 
-  update({ dt, params, audio }: FrameContext) {
+  update({ dt, params, audio, loop }: FrameContext) {
     const rot = params.rotation;
     for (const r of this.rings) r.rotation.z += dt * r.userData.spin * rot;
     for (const f of this.fields) f.group.rotation.z += dt * f.spin * rot;
@@ -146,8 +153,24 @@ export class MechanicalRings implements Updatable {
     dashed.scale.setScalar(1 + BREATH_AMPLITUDE * (this.markers?.reach ?? 0) + audio.level * params.audioReactivity * 0.03);
     dashed.material.uniforms.uTravel.value = 0.9 + params.outerScan * 1.2 + params.activity * 0.4;
 
+    // the reference loop (idle): the tick / calibration rings follow the energy ring's size, and the
+    // data and far rings brighten and fade with the measured curves; w fades it out in the busy looks
     const band = this.named.get('band')!;
-    band.material.uniforms.uIntensity.value = 0.65 + params.coreBoost * 0.3;
+    const bandBase = 0.65 + params.coreBoost * 0.3;
+    if (!loop) {
+      band.material.uniforms.uIntensity.value = bandBase;
+      return;
+    }
+    const k = 1 + (loop.ring - 1) * loop.w;
+    const curve: Record<RingTune, number> = { tick: loop.tick, data: loop.data, far: loop.far };
+    for (const r of this.rings) {
+      const d = r.userData;
+      if (d.pop) r.scale.setScalar(k);
+      if (!d.tune) continue;
+      const base = r === band ? bandBase : (d.base ?? 1);
+      r.material.uniforms.uIntensity.value = base * Math.max(0.25, 1 + loop.w * TUNE_GAIN[d.tune] * (curve[d.tune] - TUNE_REST));
+    }
+    dashed.material.uniforms.uTravel.value *= Math.max(0.25, 1 + loop.w * TUNE_GAIN.far * (loop.far - TUNE_REST));
   }
 
   dispose() {
