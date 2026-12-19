@@ -40,3 +40,24 @@ test('orbLoop: the ring size averages to 1, so idle keeps the original layout on
   for (let i = 0; i < LOOP_FRAMES; i++) sum += orbLoop(i / LOOP_FPS).ring;
   assert.ok(Math.abs(sum / LOOP_FRAMES - 1) < 0.005);
 });
+
+test('markerAngle: idle steps 45° a beat; listening hops between the four corners; speaking stands still', async () => {
+  const { markerAngle } = await import('../renderer/ui/orb-loop.js');
+  const eighth = Math.PI / 4;
+  const mod = (a, m) => ((a % m) + m) % m;
+  const near = (a, b) => Math.abs(mod(a - b + Math.PI, 2 * Math.PI) - Math.PI) < 1e-9;
+  // idle: halfway through beat n the step is done (it takes the first 22 %), so the angle is (n + 1) × 45°
+  for (let n = 0; n < 16; n++) assert.ok(near(markerAngle(n + 0.5, 0, 0), (n + 1) * eighth), `idle beat ${n}`);
+  // listening: at rest every needle set sits on a corner (45° + k·90°), one 90° step per beat
+  const corners = [];
+  for (let n = 0; n < 8; n++) {
+    const a = markerAngle(n + 0.5, 1, 0);
+    assert.ok(near(mod(a - eighth, Math.PI / 2), 0) || near(mod(a - eighth, Math.PI / 2), Math.PI / 2), `corner at beat ${n}`);
+    corners.push(mod(a, 2 * Math.PI));
+  }
+  assert.ok(near(corners[0], corners[4]), 'four beats make one round');
+  assert.ok(!near(corners[0], corners[1]), 'each beat moves on to the next corner');
+  // speaking: no matter the beat, they stay on the same corner
+  for (let b = 0; b < 12; b += 0.37) assert.ok(near(markerAngle(b, 1, 1), eighth), `held at ${b}`);
+  assert.ok(Number.isFinite(markerAngle(NaN, 1, 0.5)));
+});

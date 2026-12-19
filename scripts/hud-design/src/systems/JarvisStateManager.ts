@@ -50,6 +50,8 @@ export interface VisualParams {
   exposure: number;
   /** +1 light flows into the core, −1 flows out of it (SPEAKING). */
   flowDir: number;
+  /** 0..1: the orbit needles and the dashed ring open wide and stand still on a corner (SPEAKING). */
+  hold: number;
 }
 
 const BASE: VisualParams = {
@@ -74,6 +76,7 @@ const BASE: VisualParams = {
   breathDepth: 1,
   exposure: 1,
   flowDir: 1,
+  hold: 0,
 };
 
 export const STATE_TARGETS: Record<JarvisState, VisualParams> = {
@@ -126,6 +129,7 @@ export const STATE_TARGETS: Record<JarvisState, VisualParams> = {
     ...BASE,
     // half a brightness step dimmer while speaking (0.8^0.5)
     exposure: 0.89,
+    hold: 1,
     breathRate: 1.5,
     pulseRate: 1.1,
     rotation: 1.2,

@@ -44,7 +44,7 @@ export class EnergyRing implements Updatable {
   }
 
   update({ dt, params, audio, loop }: FrameContext) {
-    // idle: the ring pops open and settles like the reference loop (renderer/ui/orb-loop.js)
+    // listening / speaking: the ring pops open and settles like the reference loop (renderer/ui/orb-loop.js)
     if (loop) this.group.scale.setScalar(1 + (loop.ring - 1) * loop.w);
     const a = audio.level * params.audioReactivity;
     this.audioSmooth += (a - this.audioSmooth) * (1 - Math.exp(-dt * 20));

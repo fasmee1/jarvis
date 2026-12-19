@@ -80,11 +80,15 @@ Radius: controls 6 px · notices 8 px · modals and menus 10 px · satellites an
 > **Locked.** The ribbon core and the orbits below are final. This document only describes them as they are;
 > new work must not change their design (shape, count, colours, motion).
 
-> **Exception, by the owner's request: the HUD orb's idle loop** (`scripts/hud-design`, the full-screen HUD).
-> While idle, the energy ring pops open and settles, the tick and calibration rings follow its size, and the
-> data ring and far streaks brighten and fade, as measured frame by frame from the reference clip
-> (`renderer/ui/orb-loop.js`, a 9.67 s loop). It fades out while listening, thinking, speaking or on error, so
-> those looks stay as they were. Reduced motion turns it off.
+> **Exception, by the owner's request: the HUD orb's listening / speaking loop** (`scripts/hud-design`, the
+> full-screen HUD). While listening or speaking, the energy ring pops open and settles, the tick and calibration
+> rings follow its size, and the data ring and far streaks brighten and fade, as measured frame by frame from the
+> reference clip (`renderer/ui/orb-loop.js`, a 9.67 s loop that restarts each time listening / speaking begins).
+> The ring and ticks also follow the loudness of the voice, and the values are eased, so nothing jumps. The four orbit
+> needles and the dashed ring hop between the four corners (one 90° step per beat, four
+> beats a round). While speaking they open wide (12 % further out) and stand still on a corner. The four
+> needles stop only on the four diagonal corners (never on the cross), in every look. In the other looks (idle,
+> thinking, working, error) the rest of the orb is as before. Reduced motion turns the loop off.
 
 - **Core (WebGL):** 4 holographic ribbons (thin strands + dots, bright rims, soft interior, twisting so the width
   varies) overlapping into a sphere; 3 faint orbit lines; sparse particle halo; the wordmark sits in front.

@@ -15,7 +15,7 @@ export interface FrameContext {
   board: { live: number; light: number };
   /**
    * The orb's reference loop (renderer/ui/orb-loop.js) and how much of it shows (w, 0..1: full while
-   * idle, fading out while listening / thinking / speaking). Absent while the boot intro runs.
+   * listening / speaking, 0 otherwise). Absent while the boot intro runs.
    */
   loop?: { ring: number; tick: number; data: number; far: number; w: number };
 }

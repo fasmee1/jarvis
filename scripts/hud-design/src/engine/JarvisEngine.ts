@@ -27,7 +27,7 @@ const CAMERA_DISTANCE = 40;
  * (OrbitMarkers: 2.6 × (1 + breath swing) and the marker's own length). Fitting this radius keeps
  * all four markers inside the badge and the Floating Orb.
  */
-const ORB_R = 3.25;
+const ORB_R = 3.5; // room for the needles opened wide while speaking (2.6 × 1.22 + half a needle)
 /** Reactor scale at which the orb has fully become the small badge (the app's MINI). */
 const ORB_MINI = 0.35;
 /** Half the view (world units) in orb-only mode: the orb plus a little air. */
@@ -74,8 +74,10 @@ export class JarvisEngine {
   private mouseSmooth = new Vector2();
   private quality = 0;
   private breathPhase = 0;
-  /** Seconds into the orb's reference loop (counts from the moment the boot intro is done). */
+  /** Seconds into the orb's reference loop; it restarts each time listening / speaking begins. */
   private loopT = 0;
+  /** The loop's values after smoothing (the clip's one-frame pop becomes a soft move). */
+  private loopS = { ring: 1, tick: 0, data: 0, far: 0 };
   readonly intro: IntroSequence;
   private introSound: IntroSound | null = null;
   private perfTimer = 0;
@@ -488,12 +490,30 @@ export class JarvisEngine {
     this.camera.position.y = (this.mouseSmooth.y * 0.5 + Math.cos(shared.uBoardTime.value * 0.11) * 0.08) * drift;
     this.camera.lookAt(0, 0, 0);
 
-    // the orb's reference loop: full while idle, gone while the voice / work looks take over
+    // the orb's reference loop: only while listening / speaking (waveform is 1 in both and already
+    // eased by the state manager), eased again here so it never jumps; each start begins at the pop
     let loop: FrameContext['loop'];
     if (this.intro?.done) {
-      this.loopT += dt;
-      const busy = Math.min(1, Math.max(p.waveform, p.activity * 1.25, p.outerScan, p.alert));
-      loop = { ...orbLoop(this.loopT), w: this.reduced ? 0 : 1 - busy };
+      const wf = Math.min(1, Math.max(0, p.waveform));
+      const w = this.reduced ? 0 : wf * wf * (3 - 2 * wf);
+      const target = orbLoop(this.loopT);
+      // the voice drives it: the loop runs faster and the ring and ticks push out with the loudness
+      const lvl = Math.min(1, this.audio.frame.level * p.audioReactivity);
+      if (w < 0.001) {
+        this.loopT = 0;
+        Object.assign(this.loopS, orbLoop(0), { ring: 1 }); // rest = the layout without the loop
+      } else {
+        this.loopT += dt * (0.7 + 0.9 * lvl);
+        const S = this.loopS;
+        const kr = 1 - Math.exp(-dt * 11); // the ring: about 0.1 s to follow the pop
+        const kb = 1 - Math.exp(-dt * 8); // brightness curves
+        S.ring += (target.ring - S.ring) * kr;
+        S.tick += (target.tick - S.tick) * kb;
+        S.data += (target.data - S.data) * kb;
+        S.far += (target.far - S.far) * kb;
+      }
+      const S = this.loopS;
+      loop = { ring: S.ring + lvl * 0.1, tick: Math.min(1, S.tick + lvl * 0.3), data: S.data, far: S.far, w };
     }
 
     return { dt, t, params: p, audio: this.audio.frame, breath, board: { live, light: board.light }, loop };

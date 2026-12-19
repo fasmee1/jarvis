@@ -2,6 +2,7 @@ import { Group } from 'three';
 import { createRing, type RingMesh, type RingOptions, type RingTune } from '../core/materials';
 import { hueColor } from '../core/palette';
 import { IndicatorField, type Indicator } from './DigitalIndicators';
+import { HOLD_EXPAND } from '../../../../renderer/ui/orb-loop.js';
 import type { FrameContext, Updatable } from '../systems/AnimationManager';
 
 /** Fraction of radius the outer dashed ring grows/shrinks while breathing. */
@@ -150,10 +151,10 @@ export class MechanicalRings implements Updatable {
     }
 
     // the orb's outer dashed ring moves in and out on the markers' beat
-    dashed.scale.setScalar(1 + BREATH_AMPLITUDE * (this.markers?.reach ?? 0) + audio.level * params.audioReactivity * 0.03);
+    dashed.scale.setScalar(1 + BREATH_AMPLITUDE * (this.markers?.reach ?? 0) + HOLD_EXPAND * 0.75 * params.hold + audio.level * params.audioReactivity * 0.03);
     dashed.material.uniforms.uTravel.value = 0.9 + params.outerScan * 1.2 + params.activity * 0.4;
 
-    // the reference loop (idle): the tick / calibration rings follow the energy ring's size, and the
+    // the reference loop (listening / speaking): the tick / calibration rings follow the energy ring's size, and the
     // data and far rings brighten and fade with the measured curves; w fades it out in the busy looks
     const band = this.named.get('band')!;
     const bandBase = 0.65 + params.coreBoost * 0.3;

@@ -2,16 +2,15 @@ import { Group } from 'three';
 import { hueColor } from '../core/palette';
 import { IndicatorField, type Indicator } from './DigitalIndicators';
 import { BREATH_AMPLITUDE } from './MechanicalRings';
+import { HOLD_EXPAND, markerAngle } from '../../../../renderer/ui/orb-loop.js';
 import type { FrameContext, Updatable } from '../systems/AnimationManager';
 
 /** Rest radius of the markers (matches the blueprint's top/bottom/left/right needles). */
 const BASE_RADIUS = 2.6;
 /** Markers travel a bit further than the dashed ring so the breathing reads clearly. */
 const RADIUS_SWING = BREATH_AMPLITUDE * 1.7;
-/** Beats per second for each rad/s of the state's breath rate (idle: about 2 s a beat). */
-const BEAT_RATE = 0.48;
-/** Turn per beat: 45°, so the needles stop on the cross and on the diagonals in turn. */
-const STEP = Math.PI / 4;
+/** Beats per second for each rad/s of the state's breath rate (idle: about 3 s a beat; was 0.48, slowed on request). */
+const BEAT_RATE = 0.31;
 
 /** 0 → 1 between a and b, eased, flat outside (a servo move). */
 function move(f: number, a: number, b: number) {
@@ -35,6 +34,8 @@ export class OrbitMarkers implements Updatable {
   private beats = 0;
   /** Radius multiplier (the boot intro launches the needles from the centre). */
   radiusScale = 1;
+  /** 0..1: open wide and standing still on a corner (speaking). */
+  hold = 0;
 
   constructor() {
     const white = hueColor('white');
@@ -52,7 +53,7 @@ export class OrbitMarkers implements Updatable {
   }
 
   private layout(breath: number) {
-    const r = BASE_RADIUS * (1 + RADIUS_SWING * breath) * this.radiusScale;
+    const r = BASE_RADIUS * (1 + RADIUS_SWING * breath + HOLD_EXPAND * this.hold) * this.radiusScale;
     for (let k = 0; k < 4; k++) {
       const a = this.angle + (k * Math.PI) / 2;
       const x = Math.cos(a) * r;
@@ -67,8 +68,12 @@ export class OrbitMarkers implements Updatable {
     if (params.rotation > 0) this.beats += dt * params.breathRate * BEAT_RATE;
     const n = Math.floor(this.beats);
     const f = this.beats - n;
-    this.angle = ((n + move(f, 0, 0.22)) % 8) * STEP;
-    this.reach = (2 * (move(f, 0.3, 0.45) - move(f, 0.82, 0.97)) - 1) * params.breathDepth;
+    // always: one 90° step per beat, stopping only on the four diagonal corners (never on the cross);
+    // speaking: stand still on a corner and open wide
+    this.hold = params.hold;
+    this.angle = markerAngle(this.beats, 1, params.hold);
+    const beat = (2 * (move(f, 0.3, 0.45) - move(f, 0.82, 0.97)) - 1) * params.breathDepth;
+    this.reach = beat + (1 - beat) * params.hold;
     this.layout(this.reach);
     // a touch brighter at full inhale
     this.field.mesh.material.uniforms.uOpacity.value = 0.82 + 0.18 * (this.reach * 0.5 + 0.5);

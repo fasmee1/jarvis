@@ -35,3 +35,36 @@ export function orbLoop(sec) {
     far: lerp(FAR, i0, i1, f) / 99,
   };
 }
+
+// ---------- the four orbit needles (OrbitMarkers) ----------
+
+/** How much further out the needles and the dashed ring open while speaking (fraction of the radius). */
+export const HOLD_EXPAND = 0.12;
+
+const QUARTER = Math.PI / 2;
+const EIGHTH = Math.PI / 4;
+const clamp01 = (x) => Math.min(1, Math.max(0, x));
+/** The shortest signed turn that takes angle 0 to a (−π..π). */
+const turnTo = (a) => ((((a + Math.PI) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)) - Math.PI;
+/** 0 → 1 between a and b, eased, flat outside (a servo move). */
+const servo = (f, a, b) => {
+  const k = clamp01((f - a) / (b - a));
+  return k * k * (3 - 2 * k);
+};
+
+/**
+ * Where the needles point after `beats` beats (radians). Idle: one 45° step per beat. With corner = 1
+ * (listening / speaking): one 90° step per beat, always stopping on the four corners (45°, 135°, 225°,
+ * 315°), so four beats make one round. With hold = 1 (speaking): they stay on a corner and don't move.
+ * corner and hold blend in, so nothing jumps.
+ */
+export function markerAngle(beats, corner = 0, hold = 0) {
+  const b = Number.isFinite(beats) ? beats : 0;
+  const n = Math.floor(b);
+  const k = n + servo(b - n, 0, 0.22);
+  const idle = (k % 8) * EIGHTH;
+  const corners = EIGHTH + (k % 4) * QUARTER;
+  let a = idle + turnTo(corners - idle) * clamp01(corner);
+  a += turnTo(EIGHTH - a) * clamp01(hold);
+  return a;
+}

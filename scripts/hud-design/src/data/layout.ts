@@ -113,11 +113,6 @@ export const PATHS: PathDef[] = [
   { pts: [[898, 222], [975, 222]], hue: 'red', w: 4, i: 1, m: 'none' },
   { pts: [[920, 206], [920, 238]], hue: 'red', w: 2, i: 0.8, m: 'none' },
   { pts: [[1100, 700], [1080, 720], [1040, 720]], hue: 'red', w: 1.6, i: 0.6, m: 'none' },
-  {
-    pts: [[1085, 748], [1130, 738], [1175, 748], [1215, 764], [1255, 746], [1290, 720], [1335, 708]],
-    hue: 'red', w: 16, i: 0.55, m: 'none', soft: true,
-  },
-  { pts: [[1090, 752], [1300, 716]], hue: 'deepRed', w: 30, i: 0.35, m: 'none', soft: true },
   { pts: [[130, 520], [210, 520], [250, 497], [300, 518], [340, 540]], hue: 'red', w: 2.2, i: 0.85, m: 'none', sig: 0.6 },
 ];
 
@@ -191,12 +186,6 @@ export const INDICATORS: IndicatorDef[] = [
   // defocused red elements (depth-of-field look of the blueprint)
   { p: [105, 262], s: [50, 40], hue: 'red', shape: 'softrect', m: 'none', blink: 3, i: 1.3, z: 0.4 },
   { p: [197, 283], s: [52, 24], hue: 'red', shape: 'softrect', m: 'none', i: 1.25, z: 0.4 },
-  { p: [1280, 88], s: [52, 52], hue: 'red', shape: 'bokeh', m: 'none', i: 1.2, z: 0.8 },
-  { p: [1266, 140], s: [46, 46], hue: 'red', shape: 'bokeh', m: 'none', i: 1.1, z: 0.8 },
-  { p: [318, 708], s: [50, 50], hue: 'red', shape: 'bokeh', m: 'none', i: 1.1, z: 0.8 },
-  { p: [352, 700], s: [46, 46], hue: 'red', shape: 'bokeh', m: 'none', i: 1.15, z: 0.8 },
-  { p: [1262, 662], s: [54, 44], hue: 'red', shape: 'bokeh', m: 'none', i: 1.0, z: 0.8 },
-  { p: [840, 905], s: [46, 46], hue: 'red', shape: 'bokeh', m: 'none', i: 0.9, z: 0.6 },
 ];
 
 // dot grids (4× via mirroring)
